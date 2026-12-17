@@ -77,6 +77,7 @@ void main() {
           '.jaspr_next/routes.g.dart',
           'lib/.jaspr_next/route_paths.g.dart',
           '.jaspr_next/i18n.g.dart',
+          'pubspec_overrides.docker.yaml',
         ]) {
           expect(
             File(p.join(target, file)).existsSync(),
@@ -95,7 +96,10 @@ void main() {
         expect(pubspec, contains('build_runner: ^2.15.1'));
         expect(pubspec, contains('lints: ^6.0.0'));
         expect(pubspec, contains('sdk: ^3.13.0'));
-        expect(pubspec, contains('jaspr:\n  mode: server\n  styles: standalone'));
+        expect(
+          pubspec,
+          contains('jaspr:\n  mode: server\n  styles: standalone'),
+        );
         expect(pubspec, isNot(contains('jaspr_tailwind')));
         expect(pubspec, isNot(contains('jaspr_router')));
         expect(pubspec, isNot(contains('jaspr_builder')));
@@ -131,9 +135,15 @@ void main() {
           p.join(target, 'bin', 'server.dart'),
         ).readAsStringSync();
         expect(adapterServer, contains('orm.serveWithOrm'));
-        expect(adapterServer, contains("import '../.jaspr_next/routes.g.dart';"));
+        expect(
+          adapterServer,
+          contains("import '../.jaspr_next/routes.g.dart';"),
+        );
         expect(File(p.join(target, 'bin', 'db.dart')).existsSync(), isFalse);
-        expect(File(p.join(target, 'web', 'favicon.ico')).lengthSync(), greaterThan(0));
+        expect(
+          File(p.join(target, 'web', 'favicon.ico')).lengthSync(),
+          greaterThan(0),
+        );
 
         final routes = File(
           p.join(target, '.jaspr_next', 'routes.g.dart'),
@@ -163,9 +173,7 @@ void main() {
         expect(middleware, contains('NextResponse.next'));
         expect(middleware, contains('response.cookies.set'));
 
-        final db = File(
-          p.join(target, 'lib', 'db.dart'),
-        ).readAsStringSync();
+        final db = File(p.join(target, 'lib', 'db.dart')).readAsStringSync();
         expect(db, contains('tables: [Notes]'));
         expect(db, contains('snowflake: const SnowflakeConfig(nodeId: 1)'));
         expect(db, contains('DATABASE_URL'));
@@ -178,6 +186,23 @@ void main() {
         expect(dockerfile, contains('FROM scratch'));
         expect(dockerfile, contains('jaspr_next_cli build --skip-prerender'));
         expect(dockerfile, contains('CMD ["./server"]'));
+        expect(
+          dockerfile,
+          contains('COPY pubspec_overrides.docker.yaml pubspec_overrides.yaml'),
+        );
+        final dockerOverrides = File(
+          p.join(target, 'pubspec_overrides.docker.yaml'),
+        ).readAsStringSync();
+        expect(dockerOverrides, contains('dependency_overrides:'));
+        expect(
+          dockerOverrides,
+          contains('url: https://github.com/yuen-quinn/jaspr_next.git'),
+        );
+        expect(dockerOverrides, contains('ref: '));
+        expect(
+          dockerOverrides,
+          contains('path: packages/jaspr_next_orm_codegen'),
+        );
         final envExample = File(
           p.join(target, '.env.example'),
         ).readAsStringSync();
@@ -215,7 +240,10 @@ void main() {
         expect(result.packageName, 'git_app');
 
         final pubspec = File(p.join(target, 'pubspec.yaml')).readAsStringSync();
-        expect(pubspec, contains('url: https://github.com/yuen-quinn/jaspr_next.git'));
+        expect(
+          pubspec,
+          contains('url: https://github.com/yuen-quinn/jaspr_next.git'),
+        );
         expect(pubspec, contains('ref: main'));
         expect(pubspec, contains('path: packages/jaspr_next\n'));
         expect(pubspec, contains('path: packages/jaspr_next_cli'));
@@ -223,6 +251,14 @@ void main() {
         expect(pubspec, contains('path: packages/jaspr_next_orm'));
         expect(pubspec, contains('path: packages/jaspr_next_orm_codegen'));
         expect(pubspec, contains('path: packages/jaspr_next_env'));
+        expect(
+          File(p.join(target, 'pubspec_overrides.docker.yaml')).existsSync(),
+          isFalse,
+        );
+        final dockerfile = File(
+          p.join(target, 'Dockerfile'),
+        ).readAsStringSync();
+        expect(dockerfile, isNot(contains('pubspec_overrides.docker.yaml')));
       },
     );
 

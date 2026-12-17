@@ -25,7 +25,7 @@ dart test
 dart run jaspr_next_cli dev
 ```
 
-Without `--framework-path` the scaffold uses GitHub git dependencies (`https://github.com/yuen-quinn/jaspr_next.git`, `ref: main`, `path: packages/...`) for the `jaspr_next*` packages. The generated project includes:
+Without `--framework-path` the scaffold uses GitHub git dependencies (`https://github.com/yuen-quinn/jaspr_next.git`, `ref: main`, `path: packages/...`) for the `jaspr_next*` packages. With `--framework-path` it uses local path dependencies for development and also generates `pubspec_overrides.docker.yaml`, which the Dockerfile applies so image builds fetch the same framework commit from the framework repository's git remote and checkout branch instead of the host-only paths. The generated project includes:
 
 - `lib/` pages (`page.dart`, `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart`, `about/page.dart`), API routes (`api/hello/route.dart`, ORM-backed `api/notes/route.dart`), and `lib/middleware.dart` (`NextRequest` / `NextResponse` + matcher)
 - `lib/db.dart` (`Orm` config via `env('DATABASE_URL')` from `jaspr_next_env` + cache tags, and the database CLI entry for `jaspr_next db ...`), `lib/models/note.dart` with pre-generated `note.g.dart`, and `.env.example` (copy to `.env`)

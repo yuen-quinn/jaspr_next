@@ -48,7 +48,9 @@ Future<CreateResult> createProject({
       'jaspr_next_orm_codegen',
     ]) {
       if (!Directory(p.join(frameworkRoot, 'packages', pkg)).existsSync()) {
-        throw CodegenException('Invalid --framework-path "$frameworkPath": missing packages/$pkg.');
+        throw CodegenException(
+          'Invalid --framework-path "$frameworkPath": missing packages/$pkg.',
+        );
       }
     }
   }
@@ -56,12 +58,34 @@ Future<CreateResult> createProject({
     if (frameworkRoot == null) {
       return '  $package:\n'
           '    git:\n'
-          '      url: https://github.com/yuen-quinn/jaspr_next.git\n'
-          '      ref: main\n'
+          '      url: $_defaultFrameworkGitUrl\n'
+          '      ref: $_defaultFrameworkGitRef\n'
           '      path: packages/$package';
     }
-    final path = p.posix.joinAll(p.split(p.join(frameworkRoot, 'packages', package)));
+    final path = p.posix.joinAll(
+      p.split(p.join(frameworkRoot, 'packages', package)),
+    );
     return '  $package:\n    path: $path';
+  }
+
+  // The scaffold keeps local path dependencies for development, but those paths
+  // point outside the Docker build context. For image builds, override them
+  // with the framework's git repository (same code, fetched inside the image).
+  String? dockerOverrides;
+  if (frameworkRoot != null) {
+    final gitUrl = _gitOutput(frameworkRoot, ['remote', 'get-url', 'origin']);
+    final branch = _gitOutput(frameworkRoot, [
+      'rev-parse',
+      '--abbrev-ref',
+      'HEAD',
+    ]);
+    final gitRef = branch == null || branch == 'HEAD'
+        ? _gitOutput(frameworkRoot, ['rev-parse', 'HEAD'])
+        : branch;
+    dockerOverrides = _dockerOverrides(
+      _normalizeGitUrl(gitUrl ?? _defaultFrameworkGitUrl),
+      gitRef ?? _defaultFrameworkGitRef,
+    );
   }
 
   final files = <String, String>{
@@ -99,7 +123,10 @@ Future<CreateResult> createProject({
     'README.md': _readmeTemplate(packageName),
     '.gitignore': _gitignoreTemplate,
     '.dockerignore': _dockerignoreTemplate,
-    'Dockerfile': _dockerfileTemplate,
+    'Dockerfile': _dockerfileTemplate(
+      overridesFile: dockerOverrides == null ? null : _dockerOverridesFile,
+    ),
+    _dockerOverridesFile: ?dockerOverrides,
     '.env.example': _envExampleTemplate,
   };
   for (final entry in files.entries) {
@@ -138,7 +165,8 @@ String _pubspec(
   String jasprNextCli,
   String jasprNextTest,
   String jasprNextOrmCodegen,
-) => '''
+) =>
+    '''
 name: $name
 description: A jaspr_next application.
 version: 0.1.0
@@ -621,7 +649,6 @@ extension NoteOrmJson on Note {
 }
 ''';
 
-
 const _i18nEnTemplate = r'''
 {
   "nav": {
@@ -816,7 +843,68 @@ PORT=8080
 JASPR_NEXT_DEBUG=true
 ''';
 
-const _dockerfileTemplate = r'''
+const _dockerOverridesFile = 'pubspec_overrides.docker.yaml';
+const _defaultFrameworkGitUrl = 'https://github.com/yuen-quinn/jaspr_next.git';
+const _defaultFrameworkGitRef = 'main';
+
+const _scaffoldFrameworkPackages = [
+  'jaspr_next',
+  'jaspr_next_env',
+  'jaspr_next_orm',
+  'jaspr_next_cli',
+  'jaspr_next_test',
+  'jaspr_next_orm_codegen',
+];
+
+String? _gitOutput(String repo, List<String> args) {
+  try {
+    final result = Process.runSync('git', [
+      '-C',
+      repo,
+      ...args,
+    ], stdoutEncoding: utf8);
+    if (result.exitCode != 0) return null;
+    final value = (result.stdout as String).trim();
+    return value.isEmpty ? null : value;
+  } on ProcessException {
+    return null;
+  }
+}
+
+String _normalizeGitUrl(String url) {
+  if (url.startsWith('git@')) {
+    final rest = url.substring(4);
+    final colon = rest.indexOf(':');
+    if (colon > 0) {
+      return 'https://${rest.substring(0, colon)}/${rest.substring(colon + 1)}';
+    }
+  }
+  return url;
+}
+
+String _dockerOverrides(String gitUrl, String gitRef) {
+  final b = StringBuffer()..writeln('dependency_overrides:');
+  for (final package in _scaffoldFrameworkPackages) {
+    b
+      ..writeln('  $package:')
+      ..writeln('    git:')
+      ..writeln('      url: $gitUrl')
+      ..writeln('      ref: $gitRef')
+      ..writeln('      path: packages/$package');
+  }
+  return b.toString();
+}
+
+String _dockerfileTemplate({String? overridesFile}) {
+  final copy = overridesFile == null
+      ? ''
+      : '# Local --framework-path dependencies point outside the build context;\n'
+            '# use the framework checkout fetched from git for the image build instead.\n'
+            'COPY $overridesFile pubspec_overrides.yaml\n\n';
+  return _dockerfileTemplateRaw.replaceFirst('__PUBSPEC_OVERRIDES__\n', copy);
+}
+
+const _dockerfileTemplateRaw = r'''
 # syntax=docker/dockerfile:1
 
 FROM dart:stable AS build
@@ -838,6 +926,7 @@ WORKDIR /app
 
 COPY . .
 
+__PUBSPEC_OVERRIDES__
 RUN dart pub get
 
 # Prerendering needs database access; skip it so the image builds without a database.

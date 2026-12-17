@@ -60,7 +60,7 @@ dart test
 dart run jaspr_next_cli dev
 ```
 
-- 不传 `--framework-path` 时，脚手架使用 GitHub git 依赖：`https://github.com/yuen-quinn/jaspr_next.git`（`ref: main`，`path: packages/jaspr_next*`）。
+- 不传 `--framework-path` 时，脚手架使用 GitHub git 依赖：`https://github.com/yuen-quinn/jaspr_next.git`（`ref: main`，`path: packages/jaspr_next*`）。传 `--framework-path` 时本地开发仍使用 path 依赖，同时生成 `pubspec_overrides.docker.yaml`：Docker 构建时 Dockerfile 会把它复制为 `pubspec_overrides.yaml`，改为从框架仓库的 git remote 和生成时的分支拉取框架包（本地 path 在 Docker 构建上下文之外不可见）。
 - `create` 拒绝写入非空目录，除非传入 `--force`。
 - 目录名会被规范化为合法的 Dart 包名；生成失败时会报告冲突或缺失的模块变量。
 - 生成内容：
@@ -813,7 +813,7 @@ Dockerfile 采用与官方 Jaspr 模板一致的多阶段构建：
 - 构建阶段默认跳过预渲染（`--skip-prerender`），因为预渲染会打开 ORM 连接并可能查询数据库；运行时预渲染路由会回退为动态 SSR。
 - 镜像内同时包含 `db` 可执行文件（由 `lib/db.dart` 编译），Compose 用它执行 `./db migrate`；`examples/blog` 已预置 `lib/orm/migrations/` 迁移。
 - 生产环境需要提供 `DATABASE_URL`；雪花 ID 节点号默认由 `OrmConfig.snowflake` 提供（示例应用为 `nodeId: 4`，脚手架默认 `nodeId: 1`），多实例部署时可用 `NJ_ORM_NODE_ID` 环境变量覆盖为每个实例不同的值。
-- `jaspr_next create` 生成的脚手架同样包含 `Dockerfile` 与 `.dockerignore`，使用 GitHub git 依赖（构建阶段会安装 `git`），可直接 `docker build -t <app> .`。
+- `jaspr_next create` 生成的脚手架同样包含 `Dockerfile` 与 `.dockerignore`（构建阶段会安装 `git`），可直接 `docker build -t <app> .`；使用 `--framework-path` 时通过 `pubspec_overrides.docker.yaml` 覆盖本地 path 依赖，从 git 仓库拉取同一分支的框架代码（请先提交并推送本地框架改动）。
 
 ---
 
