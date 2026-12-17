@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:next_jaspr_orm/next_jaspr_orm.dart';
+import 'package:jaspr_next_orm/jaspr_next_orm.dart';
 import 'package:orm_basic/models/feature_record.dart';
 import 'package:orm_basic/models/order_item.dart';
 import 'package:orm_basic/models/role_record.dart';

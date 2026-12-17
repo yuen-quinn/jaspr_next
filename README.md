@@ -1,82 +1,83 @@
-# next_jaspr
+# jaspr_next
 
-A Next.js-style file-system backend framework for Dart and [Jaspr](https://pub.dev/packages/jaspr) (`jaspr 0.23.x`), built on `shelf`.
+A Next.js-style file-system backend framework for Dart and [Jaspr](https://pub.dev/packages/jaspr) (`jaspr 0.24.x`, Dart 3.13+), built on `shelf`.
 
 ## Packages
 
 | Path | Purpose |
 | --- | --- |
-| `packages/next_jaspr` | Runtime: shelf handler, routing, contexts, rendering adapter, actions, cache, Riverpod bridge |
-| `packages/next_jaspr_env` | Next.js-style `.env` loader (`loadEnvConfig`, `parseDotenv`, `env()` helper); no runtime dependencies |
-| `packages/next_jaspr_middleware` | Standalone Next.js-style middleware primitives (`NextRequest`, `NextResponse`, matchers, headers, cookies, `NextURL`); depends only on `shelf` |
-| `packages/next_jaspr_cli` | CLI (`njaspr`): create scaffold, route scanner, code generator, dev/build/start, tailwind |
-| `packages/next_jaspr_test` | In-process test client for routes |
+| `packages/jaspr_next` | Runtime: shelf handler, routing, contexts, rendering adapter, actions, cache, Riverpod bridge |
+| `packages/jaspr_next_env` | Next.js-style `.env` loader (`loadEnvConfig`, `parseDotenv`, `env()` helper); no runtime dependencies |
+| `packages/jaspr_next_middleware` | Standalone Next.js-style middleware primitives (`NextRequest`, `NextResponse`, matchers, headers, cookies, `NextURL`); depends only on `shelf` |
+| `packages/jaspr_next_cli` | CLI (`jaspr_next`): create scaffold, route scanner, code generator, dev/build/start, tailwind |
+| `packages/jaspr_next_test` | In-process test client for routes |
 | `examples/blog` | Complete example app (SSR pages, API, actions, middleware, caching, soft navigation) |
 
 ## Create a new app
 
 ```bash
-# from packages/next_jaspr_cli (or after `dart pub global activate --source path packages/next_jaspr_cli`)
-dart run next_jaspr_cli create my_app --framework-path /path/to/next_jaspr
+# from packages/jaspr_next_cli (or after `dart pub global activate --source path packages/jaspr_next_cli`)
+dart run jaspr_next_cli create my_app --framework-path /path/to/jaspr_next
 
 cd my_app
 dart pub get
 dart test
-dart run next_jaspr_cli dev
+dart run jaspr_next_cli dev
 ```
 
-Without `--framework-path` the scaffold uses hosted `next_jaspr: ^0.1.0` / `next_jaspr_cli: ^0.1.0` / `next_jaspr_test: ^0.1.0` constraints. The generated project includes:
+Without `--framework-path` the scaffold uses hosted `jaspr_next: ^0.1.0` / `jaspr_next_cli: ^0.1.0` / `jaspr_next_test: ^0.1.0` constraints. The generated project includes:
 
 - `app/` pages (`page.dart`, `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart`, `about/page.dart`), API routes (`api/hello/route.dart`, ORM-backed `api/notes/route.dart`), and `app/middleware.dart` (`NextRequest` / `NextResponse` + matcher)
-- `lib/db.dart` (`Orm` config via `env('DATABASE_URL')` from `next_jaspr_env` + cache tags), `lib/models/note.dart` with pre-generated `note.g.dart`, `bin/db.dart` for `njaspr db ...`, and `.env.example` (copy to `.env`)
+- `lib/db.dart` (`Orm` config via `env('DATABASE_URL')` from `jaspr_next_env` + cache tags, and the database CLI entry for `jaspr_next db ...`), `lib/models/note.dart` with pre-generated `note.g.dart`, and `.env.example` (copy to `.env`)
 - `lib/providers.dart` with a Riverpod provider reading `requestContextProvider`
-- `next_jaspr_orm` dependency, `next_jaspr_orm_codegen` + `jaspr_tailwind: ^0.3.6` + `build_runner` dev dependencies, `jaspr_riverpod: ^0.4.6`
+- `jaspr_next_orm` dependency, `jaspr_next_orm_codegen` + `build_runner` dev dependencies, `jaspr_riverpod: ^0.5.0-beta-1`
+- the standard latest Jaspr project files from `jaspr create`: `analysis_options.yaml` (`lints` + `jaspr_lints`), `lib/main.server.dart`, `lib/main.client.dart` (+ `.options.dart`), `lib/app.dart`, `lib/pages/*`, `lib/components/*`, `lib/constants/theme.dart`, `web/favicon.ico`, `web/images/logo.svg`, and `jaspr: mode: server / styles: standalone` in `pubspec.yaml` (latest `jaspr: ^0.24.0-beta.3`, `jaspr_router`, `jaspr_builder`, `build_web_compilers`, `lints`)
 - `web/styles.tw.css`, `tailwind.config.js` scanning `app/`, `lib/`, `web/`
-- `bin/server.dart` using `orm.serveWithOrm(...)`, `next_jaspr.config.dart`, tests and README
-- pre-generated `.next_jaspr/routes.g.dart` + `route_paths.g.dart`
+- `bin/server.dart` boots the jaspr_next backend adapter via `orm.serveWithOrm(...)`; `jaspr_next.config.dart`, tests and README
+- pre-generated `.jaspr_next/routes.g.dart` + `route_paths.g.dart`
 
-`njaspr create` refuses a non-empty target directory unless `--force` is passed, sanitizes directory names into valid Dart package names, and reports conflicts/missing module variables during generation.
+`jaspr_next create` refuses a non-empty target directory unless `--force` is passed, sanitizes directory names into valid Dart package names, and reports conflicts/missing module variables during generation.
 
 ## Quick start (example app)
 
 ```bash
 cd examples/blog
-# jaspr_tailwind 0.3.6 (build_modules 5.x) requires Dart < 3.13; use Dart 3.12.x for the example.
+# Requires Dart 3.13+ (jaspr 0.24.0-beta.3).
 # The blog stores posts and todos in PostgreSQL (`DATABASE_URL` / `TEST_DATABASE_URL`,
 # defaulting to the local fixture `postgresql://postgres@127.0.0.1:55432/nj_orm_test`).
-cp .env.example .env              # optional: edit DATABASE_URL/PORT; loaded by next_jaspr_env
+cp .env.example .env              # optional: edit DATABASE_URL/PORT; loaded by jaspr_next_env
 dart pub get
-dart run next_jaspr_cli codegen   # scans app/ and action files -> .next_jaspr/routes.g.dart
-dart run next_jaspr_cli db generate
-dart run next_jaspr_cli db migrate
+dart run jaspr_next_cli codegen   # scans app/ and action files -> .jaspr_next/routes.g.dart
+dart run jaspr_next_cli db generate
+dart run jaspr_next_cli db migrate
 dart test                          # 41 tests (requires PostgreSQL)
-dart run next_jaspr_cli dev        # dev server on :8080
-dart run next_jaspr_cli build      # native executable + prerendered pages in build/next_jaspr/
-dart run next_jaspr_cli start      # run the built server
-dart run next_jaspr_cli routes     # print route/action table
-dart run next_jaspr_cli tailwind   # compile web/*.tw.css with jaspr_tailwind
+dart run jaspr_next_cli dev        # dev server on :8080
+dart run jaspr_next_cli build      # native executable + prerendered pages in build/jaspr_next/
+dart run jaspr_next_cli start      # run the built server
+dart run jaspr_next_cli routes     # print route/action table
+dart run jaspr_next_cli tailwind   # compile web/*.tw.css with the tailwindcss CLI
 ```
 
-The project needs a `next_jaspr.config.dart` at the root and a `bin/server.dart`:
+The project needs a `jaspr_next.config.dart` at the root and a `bin/server.dart`:
 
 ```dart
 // bin/server.dart
-import '../.next_jaspr/routes.g.dart';
-import 'package:next_jaspr/server.dart';
-import '../next_jaspr.config.dart';
+import '../.jaspr_next/routes.g.dart';
+import 'package:jaspr_next/server.dart';
+import '../jaspr_next.config.dart';
 
 Future<void> main() async {
-  await startNextJaspr(config: config, manifest: buildManifest());
+  await startJasprNext(config: config, manifest: buildManifest());
 }
 ```
 
 ## Tests and benchmark
 
 ```bash
-(cd packages/next_jaspr_middleware && dart test) # 8 tests: NextURL, headers, cookies, matchers, NextResponse
-(cd packages/next_jaspr_env && dart test)  # 20 tests: dotenv parsing, expansion, file precedence, env() helpers
-(cd packages/next_jaspr && dart test)      # 66 tests: unit, middleware, behavior and property tests
-(cd packages/next_jaspr_cli && dart test) # 11 tests: scanner, codegen and create
+(cd packages/jaspr_next_middleware && dart test) # 8 tests: NextURL, headers, cookies, matchers, NextResponse
+(cd packages/jaspr_next_env && dart test)  # 20 tests: dotenv parsing, expansion, file precedence, env() helpers
+(cd packages/jaspr_next && dart test)      # 66 tests: unit, middleware, behavior and property tests
+(cd packages/jaspr_next_cli && dart test) # 11 tests: scanner, codegen and create
 (cd examples/blog && dart test)           # 41 end-to-end tests (PostgreSQL required)
 (cd examples/blog && dart run benchmark/benchmark.dart) # in-process API / prerender / SSR benchmark
 ```
@@ -163,24 +164,24 @@ Without JavaScript the form works natively (POST → 303 → full page load). Wh
 
 - submits them with `fetch` (`application/x-www-form-urlencoded`, `x-nj-action: 1`) and shows the progress bar;
 - on success soft-refreshes the current page (or follows a `{"redirect": "..."}` response from a thrown `Redirect`);
-- on a JSON error (e.g. `400` from `BadRequest` in `ActionArgs`) renders an inline `<p data-nj-action-error>` inside the form and dispatches `nextjaspr:action-error`;
+- on a JSON error (e.g. `400` from `BadRequest` in `ActionArgs`) renders an inline `<p data-nj-action-error>` inside the form and dispatches `jasprnext:action-error`;
 - on network/non-JSON failures falls back to a native `form.submit()`;
 - skips forms with `data-nj-reload`, non-POST, non-`_self` target, or `multipart/form-data` enctype.
 
-The runtime also exposes `window.nextJaspr`:
+The runtime also exposes `window.jasprNext`:
 
 ```js
-await window.nextJaspr.invokeAction('createTodo', { title: 'From JS', done: true });
-window.nextJaspr.refresh();        // soft-refresh the current page
-window.nextJaspr.navigate('/blog'); // soft-navigate to another page
+await window.jasprNext.invokeAction('createTodo', { title: 'From JS', done: true });
+window.jasprNext.refresh();        // soft-refresh the current page
+window.jasprNext.navigate('/blog'); // soft-navigate to another page
 ```
 
-`window.nextJaspr.invokeAction(name, args)` POSTs a JSON object to `/_nj/action/<name>`, returns the action result, follows redirects, and throws an `Error` with `.status` / `.data` on failure.
+`window.jasprNext.invokeAction(name, args)` POSTs a JSON object to `/_nj/action/<name>`, returns the action result, follows redirects, and throws an `Error` with `.status` / `.data` on failure.
 
 ## Config
 
 ```dart
-final config = NextJasprConfig(
+final config = JasprNextConfig(
   appDir: 'app',
   port: 8080,
   webDir: 'web',
@@ -191,7 +192,7 @@ final config = NextJasprConfig(
   riverpodOverrides: (ctx) => [/* extra Provider overrides */],
   redirects: [RedirectRule(from: '/old/:id', to: '/blog/:id', permanent: true)],
   rewrites: [RewriteRule(from: '/docs/:path*', to: '/blog/:path*')],
-  headers: [HeaderRule(source: '/:path*', headers: {'x-powered-by': 'next_jaspr'})],
+  headers: [HeaderRule(source: '/:path*', headers: {'x-powered-by': 'jaspr_next'})],
 );
 ```
 
@@ -199,17 +200,17 @@ final config = NextJasprConfig(
 
 `app/middleware.dart` exports a root `MiddlewareModule`. The handler receives a
 `NextRequest` and returns `null`, a shelf `Response`, or a `NextResponse`.
-The `examples/blog` app and the `njaspr create` scaffold both ship a working
+The `examples/blog` app and the `jaspr_next create` scaffold both ship a working
 middleware (response headers, cookies, redirect/rewrite, request header
 forwarding) with a matcher.
-The middleware primitives live in the standalone `packages/next_jaspr_middleware`
-package (it depends only on `shelf`; `package:next_jaspr/server.dart`
+The middleware primitives live in the standalone `packages/jaspr_next_middleware`
+package (it depends only on `shelf`; `package:jaspr_next/server.dart`
 re-exports it):
 
 ```dart
 // app/middleware.dart
-import 'package:next_jaspr/server.dart';
-// or standalone: import 'package:next_jaspr_middleware/next_jaspr_middleware.dart';
+import 'package:jaspr_next/server.dart';
+// or standalone: import 'package:jaspr_next_middleware/jaspr_next_middleware.dart';
 
 final middleware = MiddlewareModule(
   (request) async {
@@ -321,10 +322,10 @@ final page = PageModule(
 );
 ```
 
-`njaspr build` compiles `bin/server.dart`, then runs the compiled server with `NEXT_JASPR_PRERENDER_OUT=<build>/static`; `startNextJaspr` detects that variable, renders every prerender page, and exits. The result is:
+`jaspr_next build` compiles `bin/server.dart`, then runs the compiled server with `JASPR_NEXT_PRERENDER_OUT=<build>/static`; `startJasprNext` detects that variable, renders every prerender page, and exits. The result is:
 
 ```
-build/next_jaspr/
+build/jaspr_next/
   server
   web/
   static/
@@ -334,20 +335,20 @@ build/next_jaspr/
     _manifest.json
 ```
 
-At runtime the handler loads `static/_manifest.json` (or `NEXT_JASPR_PRERENDER_DIR` / `config.prerenderDir`) and serves exact-path prerendered HTML for GET/HEAD before dynamic routing, with:
+At runtime the handler loads `static/_manifest.json` (or `JASPR_NEXT_PRERENDER_DIR` / `config.prerenderDir`) and serves exact-path prerendered HTML for GET/HEAD before dynamic routing, with:
 
-- `x-nextjaspr-prerender: HIT` for fresh pages;
-- `x-nextjaspr-prerender: STALE` when `revalidate` has elapsed or on-demand invalidation happened — the stale page is served immediately and regenerated in the background (single-flight per path), then the file and manifest are atomically replaced;
-- soft-navigation requests (`x-nextjaspr-nav: 1`) bypass prerendered HTML and get a page fragment instead.
+- `x-jasprnext-prerender: HIT` for fresh pages;
+- `x-jasprnext-prerender: STALE` when `revalidate` has elapsed or on-demand invalidation happened — the stale page is served immediately and regenerated in the background (single-flight per path), then the file and manifest are atomically replaced;
+- soft-navigation requests (`x-jasprnext-nav: 1`) bypass prerendered HTML and get a page fragment instead.
 
 Redirects, rewrites, middleware, cookies and config headers still apply to prerendered responses. Query strings are ignored by the prerender lookup. Calling `revalidatePath('/blog')` (e.g. from an action or API route) invalidates the in-memory route cache and marks every prerendered page at `/blog` and below stale; `revalidateTag('posts')` marks prerendered pages whose `PrerenderConfig.tags` contains `posts` stale. The next request serves stale HTML and regenerates it in the background (running middleware with a clean GET request, matching build-time prerendering). `revalidatePath('/blog/hello')` only affects that page.
 
 ## Typed route paths
 
-Codegen also writes `.next_jaspr/route_paths.g.dart` with a `RoutePaths` class built from the page routes:
+Codegen also writes `.jaspr_next/route_paths.g.dart` with a `RoutePaths` class built from the page routes:
 
 ```dart
-import '../.next_jaspr/route_paths.g.dart';
+import '../.jaspr_next/route_paths.g.dart';
 
 a([Component.text(post.title)], href: RoutePaths.blogSlug(post.slug));
 a([Component.text('Blog')], href: RoutePaths.blog);
@@ -365,7 +366,7 @@ Dynamic parameters are URL-encoded; catch-all parameters keep their slashes (`a/
 
 ## Riverpod (default)
 
-`next_jaspr` depends on `jaspr_riverpod: ^0.4.6` and re-exports it from `package:next_jaspr/server.dart`. Every page render (full document and soft-navigation fragments) is wrapped in a request-scoped `ProviderScope`, with `requestContextProvider` overridden to the current `RequestContext`:
+`jaspr_next` depends on `jaspr_riverpod: ^0.5.0-beta-1` and re-exports it from `package:jaspr_next/server.dart`. Every page render (full document and soft-navigation fragments) is wrapped in a request-scoped `ProviderScope`, with `requestContextProvider` overridden to the current `RequestContext`:
 
 ```dart
 // lib/providers.dart
@@ -387,20 +388,19 @@ class PostList extends StatelessComponent {
 ```
 
 - `context.watch` / `context.read` / `context.refresh` etc. work inside any page component and layout component.
-- Extra overrides can be supplied per request through `NextJasprConfig.riverpodOverrides` (returns `List<Override>`).
+- Extra overrides can be supplied per request through `JasprNextConfig.riverpodOverrides` (returns `List<Override>`).
 - API routes and server actions can use providers through `createRequestProviderContainer(ctx)` (also bound to `requestContextProvider`).
 - Each render gets a fresh container, so cached/route data never leaks between requests.
 
 ## Tailwind (default)
 
-The example app depends on `jaspr_tailwind: ^0.3.6` (dev) and `jaspr_riverpod: ^0.4.6`:
+The example app depends on `jaspr_riverpod: ^0.5.0-beta-1`; Tailwind is compiled directly with the standalone `tailwindcss` CLI (no `jaspr_tailwind` builder):
 
 ```yaml
 dependencies:
-  jaspr_riverpod: ^0.4.6
+  jaspr_riverpod: ^0.5.0-beta-1
 dev_dependencies:
-  jaspr_tailwind: ^0.3.6
-  build_runner: ^2.4.0
+  build_runner: ^2.15.1
 ```
 
 Setup:
@@ -410,9 +410,7 @@ Setup:
 3. Link `/styles.css` in the root layout (`Document.head`)
 4. Install the standalone `tailwindcss` CLI on your PATH
 
-`njaspr tailwind` runs `dart run build_runner build` (the `jaspr_tailwind` builder compiles `web/**.tw.css` using the Tailwind CLI) and copies the generated CSS out of `.dart_tool/build/generated/<package>/web/` back into `web/`. `njaspr build` and `njaspr dev` run this step automatically (and again on changes in dev). If the `tailwindcss` CLI is missing, the step prints a warning and is skipped; if no `.tw.css` files exist it is a no-op.
-
-Note: `jaspr_tailwind 0.3.6` depends on `build_modules 5.x`, which currently constrains the Dart SDK to `< 3.13.0`; the example pins `sdk: '>=3.8.0 <3.13.0'` for this reason. The runtime packages themselves support Dart up to `< 4.0.0`.
+`jaspr_next tailwind` runs `tailwindcss --input web/<name>.tw.css --output web/<name>.css` for each `web/**.tw.css` file. `jaspr_next build` and `jaspr_next dev` run this step automatically (and again on changes in dev). If the `tailwindcss` CLI is missing, the step prints a warning and is skipped; if no `.tw.css` files exist it is a no-op.
 
 ## Request pipeline
 
@@ -436,8 +434,8 @@ Full HTML documents wrap every layout/page segment with comment markers:
 
 ```
 GET /blog/actions
-X-NextJaspr-Nav: 1
-X-NextJaspr-Segments: <encodeURIComponent(JSON.stringify(["layout:", "layout:blog", "page:blog/[slug]"]))>
+X-JasprNext-Nav: 1
+X-JasprNext-Segments: <encodeURIComponent(JSON.stringify(["layout:", "layout:blog", "page:blog/[slug]"]))>
 ```
 
 The server finds the shared layout prefix and renders only the changed subtree as a fragment, replying:
@@ -481,4 +479,4 @@ Before a soft navigation fetches the target, the client matches `location.pathna
 - No client-side component hydration; the client runtime is a small vanilla JS script embedded in the package (`client_runtime.dart`) handling soft navigation, loading skeletons and progressive action forms (with native POST + 303 fallback).
 - `loading.dart` is page-level (nearest ancestor), not per-layout. Streaming SSR and `Document.head` tag replacement during soft navigation are not implemented yet.
 - Jaspr prints a warning about a missing `.client.dart` on SSR renders; harmless in SSR-only mode.
-- On slow machines JIT `dart run` is slow to start; `njaspr dev` precompiles a kernel snapshot (`.next_jaspr/dev_server.dill`) to make restarts faster.
+- On slow machines JIT `dart run` is slow to start; `jaspr_next dev` precompiles a kernel snapshot (`.jaspr_next/dev_server.dill`) to make restarts faster.

@@ -1,4 +1,4 @@
-import 'package:next_jaspr/server.dart';
+import 'package:jaspr_next/server.dart';
 
 final page = PageModule(
   prerender: const PrerenderConfig(),

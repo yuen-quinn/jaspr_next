@@ -4,22 +4,22 @@ import 'dart:io';
 import 'package:blog_example/actions/todos.dart' as actions;
 import 'package:blog_example/data.dart';
 import 'package:blog_example/db.dart';
-import 'package:next_jaspr/server.dart';
-import 'package:next_jaspr_orm/next_jaspr.dart';
-import 'package:next_jaspr_test/next_jaspr_test.dart';
+import 'package:jaspr_next/server.dart';
+import 'package:jaspr_next_orm/jaspr_next.dart';
+import 'package:jaspr_next_test/jaspr_next_test.dart';
 import 'package:test/test.dart';
 
-import '../.next_jaspr/route_paths.g.dart';
-import '../.next_jaspr/routes.g.dart';
+import '../.jaspr_next/route_paths.g.dart';
+import '../.jaspr_next/routes.g.dart';
 
-import '../next_jaspr.config.dart';
+import '../jaspr_next.config.dart';
 
 void main() {
   late PostRepo posts;
   late TodoRepo todos;
   late TestApp app;
 
-  NextJasprConfig configured({
+  JasprNextConfig configured({
     PostRepo? posts,
     TodoRepo? todos,
     String prerenderDir = 'static',
@@ -45,7 +45,7 @@ void main() {
     todos = const TodoRepo();
     await posts.create(
       slug: 'hello',
-      title: 'Hello next_jaspr',
+      title: 'Hello jaspr_next',
       summary: 'A tiny Next.js-style framework for Jaspr.',
       body: 'Routes are files. Pages are Jaspr components. Data loads on the server.',
     );
@@ -79,14 +79,14 @@ void main() {
       () async {
         final response = await app.get('/');
         expect(response.statusCode, 200);
-        expect(response.bodyText, contains('next_jaspr'));
+        expect(response.bodyText, contains('jaspr_next'));
         expect(
           response.bodyText,
-          contains('<title>Home · next_jaspr example</title>'),
+          contains('<title>Home · jaspr_next example</title>'),
         );
-        expect(response.bodyText, contains('Hello next_jaspr'));
+        expect(response.bodyText, contains('Hello jaspr_next'));
         expect(response.header('x-middleware'), 'on');
-        expect(response.header('x-powered-by'), 'next_jaspr');
+        expect(response.header('x-powered-by'), 'jaspr_next');
       },
     );
 
@@ -107,8 +107,8 @@ void main() {
     test('renders a dynamic route', () async {
       final response = await app.get('/blog/hello');
       expect(response.statusCode, 200);
-      expect(response.bodyText, contains('Hello next_jaspr'));
-      expect(response.bodyText, contains('<title>Hello next_jaspr</title>'));
+      expect(response.bodyText, contains('Hello jaspr_next'));
+      expect(response.bodyText, contains('<title>Hello jaspr_next</title>'));
     });
 
     test('layout load runs and receives data in render', () async {
@@ -237,8 +237,8 @@ void main() {
       return app.get(
         path,
         headers: {
-          'x-nextjaspr-nav': '1',
-          'x-nextjaspr-segments': headerFor(state),
+          'x-jasprnext-nav': '1',
+          'x-jasprnext-segments': headerFor(state),
         },
       );
     }
@@ -282,11 +282,11 @@ void main() {
       final response = await app.get('/_nj/client.js');
       expect(response.statusCode, 200);
       expect(response.header('content-type'), contains('javascript'));
-      expect(response.bodyText, contains('x-nextjaspr-nav'));
+      expect(response.bodyText, contains('x-jasprnext-nav'));
       expect(response.bodyText, contains('data-nj-loading'));
       expect(response.bodyText, contains('showLoading'));
       expect(response.bodyText, contains('data-nj-action-error'));
-      expect(response.bodyText, contains('window.nextJaspr'));
+      expect(response.bodyText, contains('window.jasprNext'));
       expect(response.bodyText, contains('invokeAction'));
     });
 
@@ -306,7 +306,7 @@ void main() {
       final html = data['html'] as String;
       expect(html, contains('<!--nj:s:page:blog/[slug]-->'));
       expect(html, contains('Progressive forms that work without JavaScript.'));
-      expect(html, isNot(contains('Built with next_jaspr')));
+      expect(html, isNot(contains('Built with jaspr_next')));
     });
 
     test(
@@ -326,7 +326,7 @@ void main() {
         expect(html, contains('<!--nj:s:page:(marketing)/about-->'));
         expect(html, contains('route group'));
         expect(html, isNot(contains('Blog (2 posts)')));
-        expect(html, isNot(contains('Built with next_jaspr')));
+        expect(html, isNot(contains('Built with jaspr_next')));
       },
     );
 
@@ -343,7 +343,7 @@ void main() {
       expect(html, contains('<!--nj:s:layout:blog-->'));
       expect(html, contains('<!--nj:s:page:blog-->'));
       expect(html, contains('Blog (2 posts)'));
-      expect(html, isNot(contains('Built with next_jaspr')));
+      expect(html, isNot(contains('Built with jaspr_next')));
     });
 
     test(
@@ -357,7 +357,7 @@ void main() {
         expect(response.statusCode, 200);
         final data = response.json() as Map<String, dynamic>;
         expect(data['replace'], 'page:(marketing)/about');
-        expect(data['html'], contains('Hello next_jaspr'));
+        expect(data['html'], contains('Hello jaspr_next'));
       },
     );
 
@@ -468,8 +468,8 @@ void main() {
         final response = await app.get(
           '/blog/actions',
           headers: {
-            'x-nextjaspr-nav': '1',
-            'x-nextjaspr-segments': Uri.encodeComponent(
+            'x-jasprnext-nav': '1',
+            'x-jasprnext-segments': Uri.encodeComponent(
               jsonEncode(['layout:', 'layout:blog', 'page:blog/[slug]']),
             ),
           },
@@ -497,21 +497,21 @@ void main() {
 
       await _updateTitleDirect('hello', 'Updated on demand');
       final before = await app.get('/blog/hello');
-      expect(before.header('x-nextjaspr-prerender'), 'HIT');
-      expect(before.bodyText, contains('Hello next_jaspr'));
+      expect(before.header('x-jasprnext-prerender'), 'HIT');
+      expect(before.bodyText, contains('Hello jaspr_next'));
 
       revalidatePath('/blog');
 
       final stale = await app.get('/blog/hello');
-      expect(stale.header('x-nextjaspr-prerender'), 'STALE');
+      expect(stale.header('x-jasprnext-prerender'), 'STALE');
       final about = await app.get('/about');
-      expect(about.header('x-nextjaspr-prerender'), 'HIT');
+      expect(about.header('x-jasprnext-prerender'), 'HIT');
 
       TestResponse? fresh;
       for (var i = 0; i < 150; i++) {
         await Future.delayed(const Duration(milliseconds: 20));
         final candidate = await app.get('/blog/hello');
-        if (candidate.header('x-nextjaspr-prerender') == 'HIT' &&
+        if (candidate.header('x-jasprnext-prerender') == 'HIT' &&
             candidate.bodyText.contains('Updated on demand')) {
           fresh = candidate;
           break;
@@ -535,21 +535,21 @@ void main() {
 
       await _updateTitleDirect('hello', 'Updated via tag');
       final before = await app.get('/blog/hello');
-      expect(before.header('x-nextjaspr-prerender'), 'HIT');
-      expect(before.bodyText, contains('Hello next_jaspr'));
+      expect(before.header('x-jasprnext-prerender'), 'HIT');
+      expect(before.bodyText, contains('Hello jaspr_next'));
 
       revalidateTag('posts');
 
       final stale = await app.get('/blog/hello');
-      expect(stale.header('x-nextjaspr-prerender'), 'STALE');
+      expect(stale.header('x-jasprnext-prerender'), 'STALE');
       final about = await app.get('/about');
-      expect(about.header('x-nextjaspr-prerender'), 'HIT');
+      expect(about.header('x-jasprnext-prerender'), 'HIT');
 
       TestResponse? fresh;
       for (var i = 0; i < 150; i++) {
         await Future.delayed(const Duration(milliseconds: 20));
         final candidate = await app.get('/blog/hello');
-        if (candidate.header('x-nextjaspr-prerender') == 'HIT' &&
+        if (candidate.header('x-jasprnext-prerender') == 'HIT' &&
             candidate.bodyText.contains('Updated via tag')) {
           fresh = candidate;
           break;
@@ -594,13 +594,13 @@ void main() {
       final app = testApp(config: config, manifest: mwManifest, wrap: orm.wrap);
       revalidatePath('/mw');
       final stale = await app.get('/mw');
-      expect(stale.header('x-nextjaspr-prerender'), 'STALE');
+      expect(stale.header('x-jasprnext-prerender'), 'STALE');
 
       TestResponse? fresh;
       for (var i = 0; i < 150; i++) {
         await Future.delayed(const Duration(milliseconds: 20));
         final candidate = await app.get('/mw');
-        if (candidate.header('x-nextjaspr-prerender') == 'HIT' &&
+        if (candidate.header('x-jasprnext-prerender') == 'HIT' &&
             candidate.bodyText.contains('mw:on')) {
           fresh = candidate;
           break;
@@ -628,14 +628,14 @@ void main() {
         await _updateTitleDirect('hello', 'Updated after build');
 
         final about = await app.get('/about');
-        expect(about.header('x-nextjaspr-prerender'), 'HIT');
+        expect(about.header('x-jasprnext-prerender'), 'HIT');
         expect(about.bodyText, contains('route group'));
 
         // Fresh prerendered page is served even though the repo changed.
         final hit = await app.get('/blog/hello');
         expect(hit.statusCode, 200);
-        expect(hit.header('x-nextjaspr-prerender'), 'HIT');
-        expect(hit.bodyText, contains('<title>Hello next_jaspr</title>'));
+        expect(hit.header('x-jasprnext-prerender'), 'HIT');
+        expect(hit.bodyText, contains('<title>Hello jaspr_next</title>'));
         expect(hit.bodyText, isNot(contains('Updated after build')));
 
         // Age the manifest so the page is stale.
@@ -654,15 +654,15 @@ void main() {
         final app2 = testApp(config: config, manifest: buildManifest(), wrap: orm.wrap);
         final stale = await app2.get('/blog/hello');
         expect(stale.statusCode, 200);
-        expect(stale.header('x-nextjaspr-prerender'), 'STALE');
-        expect(stale.bodyText, contains('Hello next_jaspr'));
+        expect(stale.header('x-jasprnext-prerender'), 'STALE');
+        expect(stale.bodyText, contains('Hello jaspr_next'));
 
         // Background regeneration eventually flips the page back to HIT.
         TestResponse? fresh;
         for (var i = 0; i < 150; i++) {
           await Future.delayed(const Duration(milliseconds: 20));
           final candidate = await app2.get('/blog/hello');
-          if (candidate.header('x-nextjaspr-prerender') == 'HIT' &&
+          if (candidate.header('x-jasprnext-prerender') == 'HIT' &&
               candidate.bodyText.contains('Updated after build')) {
             fresh = candidate;
             break;

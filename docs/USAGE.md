@@ -1,14 +1,14 @@
-# next_jaspr 完整使用指南
+# jaspr_next 完整使用指南
 
-next_jaspr 是一个面向 Dart + [Jaspr](https://pub.dev/packages/jaspr)（`jaspr 0.23.x`）的 Next.js 风格文件系统后端框架，构建在 `shelf` 之上。本指南覆盖从创建项目、路由约定、渲染、API、Server Actions、中间件、静态生成/ISR、缓存，到 Riverpod、Tailwind、ORM、测试和部署的完整用法。
+jaspr_next 是一个面向 Dart + [Jaspr](https://pub.dev/packages/jaspr)（`jaspr 0.24.x`）的 Next.js 风格文件系统后端框架，构建在 `shelf` 之上。本指南覆盖从创建项目、路由约定、渲染、API、Server Actions、中间件、静态生成/ISR、缓存，到 Riverpod、Tailwind、ORM、测试和部署的完整用法。
 
-- 仓库内运行时：`packages/next_jaspr`
-- 独立中间件原语：`packages/next_jaspr_middleware`（仅依赖 `shelf`）
-- 环境变量：`packages/next_jaspr_env`（Next.js 风格 `.env` 加载与 `env()` 辅助函数）
-- CLI：`packages/next_jaspr_cli`（命令名 `njaspr`）
-- 测试客户端：`packages/next_jaspr_test`
+- 仓库内运行时：`packages/jaspr_next`
+- 独立中间件原语：`packages/jaspr_next_middleware`（仅依赖 `shelf`）
+- 环境变量：`packages/jaspr_next_env`（Next.js 风格 `.env` 加载与 `env()` 辅助函数）
+- CLI：`packages/jaspr_next_cli`（命令名 `jaspr_next`）
+- 测试客户端：`packages/jaspr_next_test`
 - 示例：`examples/blog`
-- ORM：`packages/next_jaspr_orm`、`packages/next_jaspr_orm_codegen`、`examples/orm_basic`
+- ORM：`packages/jaspr_next_orm`、`packages/jaspr_next_orm_codegen`、`examples/orm_basic`
 
 ---
 
@@ -33,87 +33,88 @@ next_jaspr 是一个面向 Dart + [Jaspr](https://pub.dev/packages/jaspr)（`jas
 17. [测试](#17-测试)
 18. [构建与部署](#18-构建与部署)
 19. [请求处理管线](#19-请求处理管线)
-20. [ORM（next_jaspr_orm）](#20-ormnext_jaspr_orm)
+20. [ORM（jaspr_next_orm）](#20-ormjaspr_next_orm)
 21. [当前限制](#21-当前限制)
 
 ---
 
 ## 1. 环境要求
 
-- Dart SDK：运行时包支持 `>=3.8.0 <4.0.0`。
-- 示例/模板中的 `jaspr_tailwind 0.3.6` 依赖 `build_modules 5.x`，其 SDK 约束为 `< 3.13.0`，因此使用 Tailwind 模板时请使用 **Dart 3.12.x**，并在 `pubspec.yaml` 中写 `sdk: '>=3.8.0 <3.13.0'`。
-- Tailwind 构建需要系统 PATH 中存在独立的 `tailwindcss` CLI。
+- Dart SDK：运行时与模板使用最新 Jaspr 0.24 体系，要求 **Dart 3.13+**（`sdk: ^3.13.0`）。
+- 模板依赖 `jaspr: ^0.24.0-beta.3`、`jaspr_riverpod: ^0.5.0-beta-1`、`jaspr_router: ^0.10.0-beta.3`。
+- Tailwind 构建直接调用系统 PATH 中存在独立的 `tailwindcss` CLI（不再依赖 `jaspr_tailwind` builder）。
 - ORM 需要 PostgreSQL。
 
 ---
 
 ## 2. 创建与运行项目
 
-在 `packages/next_jaspr_cli` 目录下（或先 `dart pub global activate --source path packages/next_jaspr_cli` 全局激活）执行：
+在 `packages/jaspr_next_cli` 目录下（或先 `dart pub global activate --source path packages/jaspr_next_cli` 全局激活）执行：
 
 ```bash
-dart run next_jaspr_cli create my_app --framework-path /path/to/next_jaspr
+dart run jaspr_next_cli create my_app --framework-path /path/to/jaspr_next
 cd my_app
 dart pub get
 dart test
-dart run next_jaspr_cli dev
+dart run jaspr_next_cli dev
 ```
 
-- 不传 `--framework-path` 时，脚手架使用托管依赖：`next_jaspr: ^0.1.0` / `next_jaspr_cli: ^0.1.0` / `next_jaspr_test: ^0.1.0`。
+- 不传 `--framework-path` 时，脚手架使用托管依赖：`jaspr_next: ^0.1.0` / `jaspr_next_cli: ^0.1.0` / `jaspr_next_test: ^0.1.0`。
 - `create` 拒绝写入非空目录，除非传入 `--force`。
 - 目录名会被规范化为合法的 Dart 包名；生成失败时会报告冲突或缺失的模块变量。
 - 生成内容：
   - `app/` 下的页面（`page.dart`、`layout.dart`、`loading.dart`、`error.dart`、`not_found.dart`、`about/page.dart`）
   - API 路由 `api/hello/route.dart` 与 ORM 驱动的 `api/notes/route.dart`
   - `app/middleware.dart`：Next.js 风格中间件（`NextResponse.next/redirect`、响应头、cookie、matcher）
-  - `lib/db.dart`（通过 `next_jaspr_env` 的 `env('DATABASE_URL')` 读取配置、缓存标签）、`lib/models/note.dart` + 预生成 `note.g.dart`、`bin/db.dart`
+  - `lib/db.dart`（通过 `jaspr_next_env` 的 `env('DATABASE_URL')` 读取配置、缓存标签，同时是 `jaspr_next db ...` 的数据库 CLI 入口）、`lib/models/note.dart` + 预生成 `note.g.dart`
   - `lib/providers.dart`：使用 `requestContextProvider` 的 Riverpod provider
-  - 依赖 `next_jaspr_env`、`next_jaspr_orm`、`jaspr_riverpod: ^0.4.6`，开发依赖 `next_jaspr_orm_codegen`、`jaspr_tailwind: ^0.3.6` + `build_runner`
+  - 依赖 `jaspr_next_env`、`jaspr_next_orm`、`jaspr: ^0.24.0-beta.3`、`jaspr_router: ^0.10.0-beta.3`、`jaspr_riverpod: ^0.5.0-beta-1`，开发依赖 `jaspr_next_orm_codegen`、`build_runner`、`build_web_compilers`、`jaspr_builder`、`lints`
+  - 与最新 `jaspr create` 对齐的标准 Jaspr 项目文件：`analysis_options.yaml`（`lints` + `jaspr_lints`）、`lib/main.server.dart`、`lib/main.client.dart`（及 `.options.dart`）、`lib/app.dart`、`lib/pages/*`、`lib/components/*`、`lib/constants/theme.dart`、`web/favicon.ico`、`web/images/logo.svg`，以及 `pubspec.yaml` 中的 `jaspr: mode: server / styles: standalone`
   - `web/styles.tw.css`、`tailwind.config.js`（扫描 `app/`、`lib/`、`web/`）
-  - `bin/server.dart`（`orm.serveWithOrm(...)`）、`next_jaspr.config.dart`（读取 `PORT` / `NEXT_JASPR_DEBUG`）、`.env.example`、测试和 README
-  - 预生成的 `.next_jaspr/routes.g.dart` 与 `route_paths.g.dart`
+  - `bin/server.dart`（通过 `orm.serveWithOrm(...)` 启动 jaspr_next 后端适配器）、`jaspr_next.config.dart`（读取 `PORT` / `JASPR_NEXT_DEBUG`）、`.env.example`、测试和 README
+  - 预生成的 `.jaspr_next/routes.g.dart` 与 `route_paths.g.dart`
 
 运行示例应用：
 
 ```bash
 cd examples/blog
 # 示例使用 PostgreSQL 存储 posts / todos（DATABASE_URL 或 TEST_DATABASE_URL，默认本地夹具 127.0.0.1:55432/nj_orm_test）
-cp .env.example .env              # 可选：复制后修改 DATABASE_URL / PORT，由 next_jaspr_env 自动加载
+cp .env.example .env              # 可选：复制后修改 DATABASE_URL / PORT，由 jaspr_next_env 自动加载
 dart pub get
-dart run next_jaspr_cli codegen   # 扫描 app/ 与 action 文件 -> .next_jaspr/routes.g.dart
-dart run next_jaspr_cli db generate
-dart run next_jaspr_cli db migrate
+dart run jaspr_next_cli codegen   # 扫描 app/ 与 action 文件 -> .jaspr_next/routes.g.dart
+dart run jaspr_next_cli db generate
+dart run jaspr_next_cli db migrate
 dart test
-dart run next_jaspr_cli dev       # 开发服务器，默认 :8080
-dart run next_jaspr_cli build     # 编译原生可执行文件 + 预渲染页面到 build/next_jaspr/
-dart run next_jaspr_cli start     # 运行构建产物
-dart run next_jaspr_cli routes    # 打印路由/action 表
-dart run next_jaspr_cli tailwind  # 使用 jaspr_tailwind 编译 web/*.tw.css
+dart run jaspr_next_cli dev       # 开发服务器，默认 :8080
+dart run jaspr_next_cli build     # 编译原生可执行文件 + 预渲染页面到 build/jaspr_next/
+dart run jaspr_next_cli start     # 运行构建产物
+dart run jaspr_next_cli routes    # 打印路由/action 表
+dart run jaspr_next_cli tailwind  # 使用 tailwindcss CLI 编译 web/*.tw.css
 ```
 
 ---
 
 ## 3. CLI 命令速查
 
-`njaspr`（`dart run next_jaspr_cli ...`）支持以下命令：
+`jaspr_next`（`dart run jaspr_next_cli ...`）支持以下命令：
 
 | 命令 | 说明 | 常用参数 |
 | --- | --- | --- |
 | `create <dir>` | 创建带 ORM 数据库、中间件、Riverpod 与 Tailwind 默认配置的新项目 | `--framework-path <path>`、`--force` |
-| `codegen` | 扫描 `app/` 和 action 文件，生成 `.next_jaspr/*.g.dart` | `--root <dir>`、`--app-dir <dir>` |
+| `codegen` | 扫描 `app/` 和 action 文件，生成 `.jaspr_next/*.g.dart` | `--root <dir>`、`--app-dir <dir>` |
 | `routes` | 不生成文件，直接打印页面、API 与 actions 表 | `--root`、`--app-dir` |
 | `dev` | 生成代码、启动服务器并在 Dart 文件变更时重新生成/重启 | `--root`、`--app-dir` |
-| `build` | 生成代码、编译 `bin/server.dart` 为 `build/next_jaspr/server`、复制 `web/`、执行预渲染 | `--root`、`--app-dir` |
-| `start` | 运行 `build/next_jaspr/server`（工作目录为构建目录） | `--root` |
-| `tailwind` | 运行 `dart run build_runner build` 编译 `web/*.tw.css` 并把 CSS 拷回 `web/` | `--root`、`--app-dir` |
-| `db <subcmd>` | 转发给项目中的 `bin/db.dart`（`generate` / `migrate` / `rollback` / `status` / `reset`） | `--force`、`--dry-run`、`--allow-destructive`、`--steps=N` |
+| `build` | 生成代码、编译 `bin/server.dart` 为 `build/jaspr_next/server`、复制 `web/`、执行预渲染 | `--root`、`--app-dir` |
+| `start` | 运行 `build/jaspr_next/server`（工作目录为构建目录） | `--root` |
+| `tailwind` | 调用 `tailwindcss` CLI 编译 `web/*.tw.css` 输出到 `web/*.css` | `--root`、`--app-dir` |
+| `db <subcmd>` | 转发给项目中的 `lib/db.dart`（`generate` / `migrate` / `rollback` / `status` / `reset`） | `--force`、`--dry-run`、`--allow-destructive`、`--steps=N` |
 
 说明：
 
-- `dev` 会把 `bin/server.dart` 预编译为 kernel 快照 `.next_jaspr/dev_server.dill`，以加快重启；它监视 `app/`、`lib/` 以及根目录的 `next_jaspr.config.dart`。
+- `dev` 会把 `bin/server.dart` 预编译为 kernel 快照 `.jaspr_next/dev_server.dill`，以加快重启；它监视 `app/`、`lib/` 以及根目录的 `jaspr_next.config.dart`。
 - `dev` 和 `build` 会自动执行 Tailwind 步骤；`dev` 在文件变化时也会重新构建。若缺少 `tailwindcss` CLI，该步骤打印警告并跳过；若没有 `.tw.css` 文件则为空操作。
-- `build` 会以 `NEXT_JASPR_PRERENDER_OUT=<build>/static` 运行一次编译后的服务器来完成预渲染，超时时间为 60 秒。因此 `bin/server.dart` 必须调用 `startNextJaspr(...)`。
-- 代码生成错误（`CodegenException`）会打印 `[njaspr] ...` 并以非零状态码退出。
+- `build` 会以 `JASPR_NEXT_PRERENDER_OUT=<build>/static` 运行一次编译后的服务器来完成预渲染，超时时间为 60 秒。因此 `bin/server.dart` 必须调用 `startJasprNext(...)` 或 `orm.serveWithOrm(...)`。
+- 代码生成错误（`CodegenException`）会打印 `[jaspr_next] ...` 并以非零状态码退出。
 
 ---
 
@@ -134,10 +135,11 @@ app/
   files/[...path]/route.dart # 捕获所有段的 API 路由
 lib/actions/todos.dart     # 顶层 ServerAction 变量，带 @serverAction 注解
 web/                       # 静态资源，映射到 /
-bin/server.dart            # 服务器入口
-bin/db.dart                # ORM CLI 入口（可选）
-next_jaspr.config.dart     # NextJasprConfig 定义
-.next_jaspr/               # 代码生成产物（routes.g.dart、route_paths.g.dart、dev_server.dill）
+bin/server.dart            # 服务器入口（jaspr_next 后端适配器）
+lib/main.server.dart       # 标准 Jaspr 入口
+lib/db.dart                # ORM 配置与数据库 CLI 入口
+jaspr_next.config.dart     # JasprNextConfig 定义
+.jaspr_next/               # 代码生成产物（routes.g.dart、route_paths.g.dart、dev_server.dill）
 ```
 
 路径模式统一由 `PathPattern` 处理，支持 `[slug]`、`[...rest]`、`:slug`、`:path*`。
@@ -161,21 +163,21 @@ next_jaspr.config.dart     # NextJasprConfig 定义
 
 ```dart
 // bin/server.dart
-import '../.next_jaspr/routes.g.dart';
-import 'package:next_jaspr/server.dart';
-import '../next_jaspr.config.dart';
+import '../.jaspr_next/routes.g.dart';
+import 'package:jaspr_next/server.dart';
+import '../jaspr_next.config.dart';
 
 Future<void> main() async {
-  await startNextJaspr(config: config, manifest: buildManifest());
+  await startJasprNext(config: config, manifest: buildManifest());
 }
 ```
 
-`startNextJaspr` 在检测到环境变量 `NEXT_JASPR_PRERENDER_OUT` 时会执行预渲染并退出；否则启动 HTTP 服务器（`runNextJaspr`）。可选参数：`port`、`webDir`。
+`startJasprNext` 在检测到环境变量 `JASPR_NEXT_PRERENDER_OUT` 时会执行预渲染并退出；否则启动 HTTP 服务器（`runJasprNext`）。可选参数：`port`、`webDir`。
 
-### 5.2 配置 `next_jaspr.config.dart`
+### 5.2 配置 `jaspr_next.config.dart`
 
 ```dart
-final config = NextJasprConfig(
+final config = JasprNextConfig(
   appDir: 'app',
   port: 8080,
   webDir: 'web',
@@ -188,7 +190,7 @@ final config = NextJasprConfig(
   errorMapper: (error) => /* 自定义错误到 HttpException 的映射，返回 null 走默认 500 */,
   redirects: [RedirectRule(from: '/old/:id', to: '/blog/:id', permanent: true)],
   rewrites: [RewriteRule(from: '/docs/:path*', to: '/blog/:path*')],
-  headers: [HeaderRule(source: '/:path*', headers: {'x-powered-by': 'next_jaspr'})],
+  headers: [HeaderRule(source: '/:path*', headers: {'x-powered-by': 'jaspr_next'})],
 );
 ```
 
@@ -199,16 +201,16 @@ final config = NextJasprConfig(
 
 ### 5.3 包导出
 
-`package:next_jaspr/server.dart` 统一导出：
+`package:jaspr_next/server.dart` 统一导出：
 
 - `jaspr/dom.dart`、`jaspr/server.dart`
 - `jaspr_riverpod`（含 `Override`）
-- `next_jaspr_middleware`
-- `next_jaspr_env`（`env()`、`envOrNull()`、`Env`、`loadEnvConfig`、`loadEnvFile`、`parseDotenv`）
+- `jaspr_next_middleware`
+- `jaspr_next_env`（`env()`、`envOrNull()`、`Env`、`loadEnvConfig`、`loadEnvFile`、`parseDotenv`）
 - `shelf` 的 `Handler`、`Request`、`Response`
-- 框架全部 API：`PageModule`、`LayoutModule`、`ApiRouteModule`、`ServerAction`、`NextJasprConfig`、`cached`、`revalidateTag`、`revalidatePath`、`ApiResponse`、异常类型、`requestContextProvider`、`createRequestProviderContainer`、`JasprRenderer` 等。
+- 框架全部 API：`PageModule`、`LayoutModule`、`ApiRouteModule`、`ServerAction`、`JasprNextConfig`、`cached`、`revalidateTag`、`revalidatePath`、`ApiResponse`、异常类型、`requestContextProvider`、`createRequestProviderContainer`、`JasprRenderer` 等。
 
-### 5.4 环境变量（next_jaspr_env）
+### 5.4 环境变量（jaspr_next_env）
 
 `.env` 文件按 Next.js 优先级加载（从高到低）：
 
@@ -220,7 +222,7 @@ final config = NextJasprConfig(
 已存在的进程环境变量始终优先于文件中的值，先加载的文件优先于后加载的文件。`mode` 默认取 `NODE_ENV`，未设置时由 `dev` 决定为 `development` 或 `production`。
 
 ```dart
-import 'package:next_jaspr_env/next_jaspr_env.dart';
+import 'package:jaspr_next_env/jaspr_next_env.dart';
 
 void main() {
   loadEnvConfig(Directory.current.path, dev: true); // 同时安装为 Env.current
@@ -234,7 +236,7 @@ void main() {
 - `parseDotenv(contents, environment: ...)` 可单独解析文本，支持注释、`export ` 前缀、单引号（不展开）、双引号（转义与多行）、无引号值及 ` #` 行内注释；`expand: false` 保留原始值。
 - `loadEnvFile(path)` 加载单个指定文件；`log` 回调会收到每个已加载文件的提示。
 - `Env.current` 首次访问时默认从当前目录懒加载 `.env`（`Env.autoLoad = false` 可关闭，`Env.reset()` 清除缓存）；`env.publicValues` 返回所有 `NEXT_PUBLIC_*` 变量。
-- `njaspr dev` / `build` / `start` / `db` 会从项目根目录加载 `.env` 并将其传给子进程；`build` 与 `start` 使用生产模式，`dev` 与 `db` 使用开发模式。
+- `jaspr_next dev` / `build` / `start` / `db` 会从项目根目录加载 `.env` 并将其传给子进程；`build` 与 `start` 使用生产模式，`dev` 与 `db` 使用开发模式。
 
 ---
 
@@ -373,7 +375,7 @@ final route = ApiRouteModule(
 - `ApiResponse.text(body, {status = 200, contentType = 'text/plain; charset=utf-8', headers})`
 - `ApiResponse.empty({status = 204, headers})`
 
-也可以直接返回 `shelf` 的 `Response`（`package:next_jaspr/server.dart` 导出了 `Response`）。抛出 `HttpException` 子类（如 `BadRequest`、`Unauthorized`、`Forbidden`、`NotFound`）会被映射为标准 JSON 错误响应；抛出 `Redirect` 会重定向。
+也可以直接返回 `shelf` 的 `Response`（`package:jaspr_next/server.dart` 导出了 `Response`）。抛出 `HttpException` 子类（如 `BadRequest`、`Unauthorized`、`Forbidden`、`NotFound`）会被映射为标准 JSON 错误响应；抛出 `Redirect` 会重定向。
 
 ---
 
@@ -420,16 +422,16 @@ final createTodo = ServerAction('createTodo', (ctx, args) async {
 
 - 使用 `fetch` 以 `application/x-www-form-urlencoded` + `x-nj-action: 1` 提交，并显示进度条；
 - 成功后软刷新当前页面（或跟随抛出 `Redirect` 产生的 `{"redirect": "..."}`）；
-- JSON 错误（如 `ActionArgs` 抛出的 `400 BadRequest`）会在表单内渲染 `<p data-nj-action-error>` 并派发 `nextjaspr:action-error` 事件；
+- JSON 错误（如 `ActionArgs` 抛出的 `400 BadRequest`）会在表单内渲染 `<p data-nj-action-error>` 并派发 `jasprnext:action-error` 事件；
 - 网络错误/非 JSON 响应时回退到原生 `form.submit()`；
 - 跳过带 `data-nj-reload`、非 POST、非 `_self` target 或 `multipart/form-data` enctype 的表单。
 
-### 9.3 浏览器全局对象 `window.nextJaspr`
+### 9.3 浏览器全局对象 `window.jasprNext`
 
 ```js
-await window.nextJaspr.invokeAction('createTodo', { title: 'From JS', done: true });
-window.nextJaspr.refresh();        // 软刷新当前页面
-window.nextJaspr.navigate('/blog'); // 软导航到另一个页面
+await window.jasprNext.invokeAction('createTodo', { title: 'From JS', done: true });
+window.jasprNext.refresh();        // 软刷新当前页面
+window.jasprNext.navigate('/blog'); // 软导航到另一个页面
 ```
 
 `invokeAction(name, args)` 以 JSON 对象 POST 到 `/_nj/action/<name>`，返回 action 结果，自动跟随重定向；失败时抛出带 `.status` / `.data` 的 `Error`。
@@ -438,7 +440,7 @@ window.nextJaspr.navigate('/blog'); // 软导航到另一个页面
 
 ## 10. 中间件
 
-`app/middleware.dart` 导出根级 `MiddlewareModule`（仅在项目根目录）。处理器接收 `NextRequest`，返回 `null`、shelf `Response` 或 `NextResponse`。中间件原语来自独立的 `packages/next_jaspr_middleware`（`package:next_jaspr/server.dart` 已重导出，也可单独 `import 'package:next_jaspr_middleware/next_jaspr_middleware.dart';`）。`examples/blog` 与 `njaspr create` 脚手架都内置了可运行的中间件（响应头、cookie、`redirect` / `rewrite`、请求头转发与 `matcher`）。
+`app/middleware.dart` 导出根级 `MiddlewareModule`（仅在项目根目录）。处理器接收 `NextRequest`，返回 `null`、shelf `Response` 或 `NextResponse`。中间件原语来自独立的 `packages/jaspr_next_middleware`（`package:jaspr_next/server.dart` 已重导出，也可单独 `import 'package:jaspr_next_middleware/jaspr_next_middleware.dart';`）。`examples/blog` 与 `jaspr_next create` 脚手架都内置了可运行的中间件（响应头、cookie、`redirect` / `rewrite`、请求头转发与 `matcher`）。
 
 ```dart
 // app/middleware.dart
@@ -528,17 +530,17 @@ final page = PageModule(
 );
 ```
 
-`njaspr build` 的流程：
+`jaspr_next build` 的流程：
 
-1. 编译 `bin/server.dart` 为 `build/next_jaspr/server`；
-2. 复制 `web/` 到 `build/next_jaspr/web/`；
-3. 以 `NEXT_JASPR_PRERENDER_OUT=<build>/static` 运行编译后的服务器；
-4. `startNextJaspr` 检测到该变量后渲染所有 prerender 页面并退出。
+1. 编译 `bin/server.dart` 为 `build/jaspr_next/server`；
+2. 复制 `web/` 到 `build/jaspr_next/web/`；
+3. 以 `JASPR_NEXT_PRERENDER_OUT=<build>/static` 运行编译后的服务器；
+4. `startJasprNext` / `orm.serveWithOrm` 检测到该变量后渲染所有 prerender 页面并退出。
 
 产物：
 
 ```
-build/next_jaspr/
+build/jaspr_next/
   server
   web/
   static/
@@ -550,11 +552,11 @@ build/next_jaspr/
 
 运行时：
 
-- handler 从 `static/_manifest.json`（或 `NEXT_JASPR_PRERENDER_DIR` / `config.prerenderDir`）加载索引，在动态路由前为 GET/HEAD 提供精确路径的预渲染 HTML。
-- 响应头 `x-nextjaspr-prerender`：
+- handler 从 `static/_manifest.json`（或 `JASPR_NEXT_PRERENDER_DIR` / `config.prerenderDir`）加载索引，在动态路由前为 GET/HEAD 提供精确路径的预渲染 HTML。
+- 响应头 `x-jasprnext-prerender`：
   - `HIT`：页面新鲜；
   - `STALE`：`revalidate` 已过期或发生了按需失效。立即返回旧页面并在后台重新生成（按路径 single-flight），随后原子替换文件和 manifest。
-- 软导航请求（`x-nextjaspr-nav: 1`）绕过预渲染 HTML，返回页面片段。
+- 软导航请求（`x-jasprnext-nav: 1`）绕过预渲染 HTML，返回页面片段。
 - 重定向、重写、中间件、cookie 与配置响应头同样应用于预渲染响应。查询字符串会被预渲染查找忽略。
 - `revalidatePath('/blog')` 会失效内存路由缓存，并将 `/blog` 及其下所有预渲染页面标记为 stale；`revalidateTag('posts')` 将 `PrerenderConfig.tags` 包含 `posts` 的预渲染页面标记为 stale。下一次请求返回 stale HTML 并在后台重新生成（以干净的 GET 请求运行中间件，与构建时预渲染一致）。`revalidatePath('/blog/hello')` 仅影响该页面。
 
@@ -577,10 +579,10 @@ build/next_jaspr/
 
 ## 13. 类型化路由路径
 
-代码生成同时写出 `.next_jaspr/route_paths.g.dart`，包含由页面路由构建的 `RoutePaths` 类：
+代码生成同时写出 `.jaspr_next/route_paths.g.dart`，包含由页面路由构建的 `RoutePaths` 类：
 
 ```dart
-import '../.next_jaspr/route_paths.g.dart';
+import '../.jaspr_next/route_paths.g.dart';
 
 a([Component.text(post.title)], href: RoutePaths.blogSlug(post.slug));
 a([Component.text('Blog')], href: RoutePaths.blog);
@@ -604,7 +606,7 @@ abstract final class RoutePaths {
 
 ## 14. Riverpod
 
-`next_jaspr` 依赖 `jaspr_riverpod: ^0.4.6` 并从 `package:next_jaspr/server.dart` 重导出。每次页面渲染（完整文档和软导航片段）都包裹在请求级 `ProviderScope` 中，并将 `requestContextProvider` 覆盖为当前 `RequestContext`：
+`jaspr_next` 依赖 `jaspr_riverpod: ^0.5.0-beta-1` 并从 `package:jaspr_next/server.dart` 重导出。每次页面渲染（完整文档和软导航片段）都包裹在请求级 `ProviderScope` 中，并将 `requestContextProvider` 覆盖为当前 `RequestContext`：
 
 ```dart
 // lib/providers.dart
@@ -628,7 +630,7 @@ class PostList extends StatelessComponent {
 ```
 
 - `context.watch` / `context.read` / `context.refresh` 在任意页面和布局组件中均可用。
-- 可通过 `NextJasprConfig.riverpodOverrides`（返回 `List<Override>`）按请求追加覆盖。
+- 可通过 `JasprNextConfig.riverpodOverrides`（返回 `List<Override>`）按请求追加覆盖。
 - API 路由和服务端 action 可通过 `createRequestProviderContainer(ctx)`（同样绑定 `requestContextProvider`）使用 provider。
 - 每次渲染都使用新的容器，缓存/路由数据不会跨请求泄漏。
 
@@ -636,14 +638,13 @@ class PostList extends StatelessComponent {
 
 ## 15. Tailwind
 
-示例与模板默认集成 `jaspr_tailwind: ^0.3.6` 与 `jaspr_riverpod: ^0.4.6`：
+模板默认集成 `jaspr_riverpod: ^0.5.0-beta-1`，Tailwind 直接通过独立的 `tailwindcss` CLI 编译（不依赖 `jaspr_tailwind` builder）：
 
 ```yaml
 dependencies:
-  jaspr_riverpod: ^0.4.6
+  jaspr_riverpod: ^0.5.0-beta-1
 dev_dependencies:
-  jaspr_tailwind: ^0.3.6
-  build_runner: ^2.4.0
+  build_runner: ^2.15.1
 ```
 
 配置步骤：
@@ -653,9 +654,7 @@ dev_dependencies:
 3. 在根布局的 `Document.head` 中链接 `/styles.css`
 4. 在 PATH 中安装独立的 `tailwindcss` CLI
 
-`njaspr tailwind` 执行 `dart run build_runner build`（`jaspr_tailwind` builder 使用 Tailwind CLI 编译 `web/**.tw.css`），然后把 `.dart_tool/build/generated/<package>/web/` 中生成的 CSS 复制回 `web/`。`njaspr build` 和 `njaspr dev` 会自动运行该步骤（dev 下文件变更时再次运行）。缺少 `tailwindcss` CLI 时打印警告并跳过；没有 `.tw.css` 文件时为空操作。
-
-> SDK 注意：`jaspr_tailwind 0.3.6` 依赖 `build_modules 5.x`，当前约束 Dart SDK `< 3.13.0`；示例因此固定 `sdk: '>=3.8.0 <3.13.0'`。运行时包本身支持到 `< 4.0.0`。
+`jaspr_next tailwind` 对每个 `web/**.tw.css` 执行 `tailwindcss --input <input> --output <output>`（存在 `tailwind.config.js` 时传 `--config`）。`jaspr_next build` 和 `jaspr_next dev` 会自动运行该步骤（dev 下文件变更时再次运行）。缺少 `tailwindcss` CLI 时打印警告并跳过；没有 `.tw.css` 文件时为空操作。
 
 ---
 
@@ -671,8 +670,8 @@ dev_dependencies:
 
 ```
 GET /blog/actions
-X-NextJaspr-Nav: 1
-X-NextJaspr-Segments: <encodeURIComponent(JSON.stringify(["layout:", "layout:blog", "page:blog/[slug]"]))>
+X-JasprNext-Nav: 1
+X-JasprNext-Segments: <encodeURIComponent(JSON.stringify(["layout:", "layout:blog", "page:blog/[slug]"]))>
 ```
 
 服务端找到共享布局前缀，仅把变化子树渲染为片段并返回：
@@ -708,11 +707,11 @@ Loading 骨架屏：
 
 ## 17. 测试
 
-### 17.1 使用 `next_jaspr_test`
+### 17.1 使用 `jaspr_next_test`
 
 ```dart
-import 'package:next_jaspr/server.dart';
-import 'package:next_jaspr_test/next_jaspr_test.dart';
+import 'package:jaspr_next/server.dart';
+import 'package:jaspr_next_test/jaspr_next_test.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -730,7 +729,7 @@ void main() {
     final res = await app.get('/');
     expect(res.statusCode, 200);
     expect(res.bodyText, contains('Hello'));
-    expect(res.header('x-powered-by'), 'next_jaspr');
+    expect(res.header('x-powered-by'), 'jaspr_next');
   });
 
   test('api', () async {
@@ -752,9 +751,9 @@ void main() {
 ### 17.2 运行仓库测试与基准
 
 ```bash
-(cd packages/next_jaspr_middleware && dart test) # 8 tests: NextURL、headers、cookies、matchers、NextResponse
-(cd packages/next_jaspr && dart test)            # 66 tests: 单元、中间件、行为与属性测试
-(cd packages/next_jaspr_cli && dart test)        # 11 tests: scanner、codegen、create
+(cd packages/jaspr_next_middleware && dart test) # 8 tests: NextURL、headers、cookies、matchers、NextResponse
+(cd packages/jaspr_next && dart test)            # 66 tests: 单元、中间件、行为与属性测试
+(cd packages/jaspr_next_cli && dart test)        # 11 tests: scanner、codegen、create
 (cd examples/blog && dart test)                  # 41 个端到端测试（需要 PostgreSQL）
 (cd examples/blog && dart run benchmark/benchmark.dart) # 进程内 API / prerender / SSR 基准
 ```
@@ -766,11 +765,11 @@ void main() {
 ## 18. 构建与部署
 
 ```bash
-dart run next_jaspr_cli build
-dart run next_jaspr_cli start
+dart run jaspr_next_cli build
+dart run jaspr_next_cli start
 ```
 
-构建产物位于 `build/next_jaspr/`：
+构建产物位于 `build/jaspr_next/`：
 
 - `server`：编译后的原生可执行文件
 - `web/`：静态资源目录
@@ -778,11 +777,11 @@ dart run next_jaspr_cli start
 
 运行时环境变量：
 
-- `NEXT_JASPR_PRERENDER_OUT`：设置时服务器执行预渲染并退出（由 `njaspr build` 使用）。
-- `NEXT_JASPR_PRERENDER_DIR`：覆盖预渲染产物查找目录（相对构建目录/工作目录）。
+- `JASPR_NEXT_PRERENDER_OUT`：设置时服务器执行预渲染并退出（由 `jaspr_next build` 使用）。
+- `JASPR_NEXT_PRERENDER_DIR`：覆盖预渲染产物查找目录（相对构建目录/工作目录）。
 - 生产环境建议设置 `config.debug = false`；ORM 生产环境需要 `NJ_ORM_NODE_ID`。
 
-`njaspr start` 以 `build/next_jaspr` 为工作目录运行 `server`；也可直接运行该可执行文件。
+`jaspr_next start` 以 `build/jaspr_next` 为工作目录运行 `server`；也可直接运行该可执行文件。
 
 ---
 
@@ -800,14 +799,14 @@ normalize -> redirect/rewrite rules -> middleware (matcher, next/rewrite/redirec
 
 ---
 
-## 20. ORM（next_jaspr_orm）
+## 20. ORM（jaspr_next_orm）
 
-`next_jaspr_orm` 是面向 next_jaspr 的类型安全 PostgreSQL ORM：**应用代码不写 SQL**。当前覆盖 M1–M5 + M6 核心能力，详见 `packages/next_jaspr_orm/README.md` 与 `docs/next_jaspr_orm_design.md`。
+`jaspr_next_orm` 是面向 jaspr_next 的类型安全 PostgreSQL ORM：**应用代码不写 SQL**。当前覆盖 M1–M5 + M6 核心能力，详见 `packages/jaspr_next_orm/README.md` 与 `docs/jaspr_next_orm_design.md`。
 
 ### 20.1 实体与代码生成
 
 ```dart
-import 'package:next_jaspr_orm/orm.dart';
+import 'package:jaspr_next_orm/orm.dart';
 
 part 'user.g.dart';
 
@@ -887,7 +886,7 @@ await orm.run((db) async {
 });
 ```
 
-`Orm.run` 在当前 `Zone` 中安装请求作用域的 `OrmSession`；在 next_jaspr 应用中通过 `serveWithOrm` / `orm.wrap` 自动按请求建立会话，因此 `Users.where(...)` 会自动解析当前请求会话。
+`Orm.run` 在当前 `Zone` 中安装请求作用域的 `OrmSession`；在 jaspr_next 应用中通过 `serveWithOrm` / `orm.wrap` 自动按请求建立会话，因此 `Users.where(...)` 会自动解析当前请求会话。
 
 ### 20.3 查询能力
 
@@ -948,10 +947,10 @@ class Post {
 - 关系图谓词：`any` / `none` / `every`，如 `Posts.where((p) => p.author!.any((u) => u.id.eq(user.id)))`
 - 关系字段必须是同名构造参数，并带 `const []` / `null` 默认值（以便 `fromRow` 无关系加载时构造实体）。`ManyToMany` 需要连接表（如 `post_tags(post_id, tag_id)`）已存在。
 
-### 20.5 与 next_jaspr 集成
+### 20.5 与 jaspr_next 集成
 
 ```dart
-import 'package:next_jaspr_orm/next_jaspr.dart';
+import 'package:jaspr_next_orm/jaspr_next.dart';
 
 final orm = Orm(
   OrmConfig(
@@ -969,8 +968,8 @@ Future<void> main() async {
 }
 ```
 
-- `orm.serveWithOrm` 为每个请求包裹 `OrmSession` Zone，配置 ORM 服务并安装 ORM→HTTP 错误映射，页面、API 和 action 可直接使用 `ctx.db` 与 `Users.where(...)`。当 `NEXT_JASPR_PRERENDER_OUT` 存在（`njaspr build`）时，它会在 ORM 会话内完成预渲染、关闭连接池并返回 `null`。
-- 手动构建 handler 时：向 `createNextJasprHandler` 传入 `config: orm.configure(config)`，并用 `orm.wrap(...)` 包裹 handler。
+- `orm.serveWithOrm` 为每个请求包裹 `OrmSession` Zone，配置 ORM 服务并安装 ORM→HTTP 错误映射，页面、API 和 action 可直接使用 `ctx.db` 与 `Users.where(...)`。当 `JASPR_NEXT_PRERENDER_OUT` 存在（`jaspr_next build`）时，它会在 ORM 会话内完成预渲染、关闭连接池并返回 `null`。
+- 手动构建 handler 时：向 `createJasprNextHandler` 传入 `config: orm.configure(config)`，并用 `orm.wrap(...)` 包裹 handler。
 - `ctx.db.cachedFor('posts:latest', compute, ttl: ...)`：按缓存读取；配置的 `cacheTags` 在写入提交后失效，回滚的写入不会触发失效。
 - `ctx.db.transaction((tx) async { ... }, isolation: Isolation.serializable, retry: true)`：支持隔离级别、只读、保存点与重试。
 - 错误映射到安全的 HTTP 响应：唯一/外键/乐观锁冲突 → 409；非空/检查约束 → 400；序列化/死锁/连接/超时 → 503。
@@ -993,18 +992,16 @@ final orm = Orm(
 ```
 
 ```dart
-// bin/db.dart
-import 'package:my_app/db.dart';
-
+// lib/db.dart（在 Orm 配置之后追加）
 Future<void> main(List<String> args) => orm.runCli(args);
 ```
 
 ```bash
-njaspr db generate     # 将元数据与 .nj_orm/schema.json 对比并写出迁移
-njaspr db migrate      # 应用待执行迁移（--dry-run、--allow-destructive）
-njaspr db rollback     # 回滚最近迁移（--steps=N、--allow-destructive）
-njaspr db status       # 显示已应用/待执行版本
-njaspr db reset --force
+jaspr_next db generate     # 将元数据与 .nj_orm/schema.json 对比并写出迁移
+jaspr_next db migrate      # 应用待执行迁移（--dry-run、--allow-destructive）
+jaspr_next db rollback     # 回滚最近迁移（--steps=N、--allow-destructive）
+jaspr_next db status       # 显示已应用/待执行版本
+jaspr_next db reset --force
 ```
 
 - 生成的迁移使用类型化 DSL（`ctx.createTable`、`ctx.addColumn` 等）；数据迁移可使用 `ctx.query(Users).where(...).update(...)`。
@@ -1036,5 +1033,5 @@ CTE / 集合操作、四表以上连接、JSONB 路径/数组/全文谓词、自
 - 没有客户端组件水合；客户端运行时是一个内嵌于包内的小型原生 JS 脚本（`client_runtime.dart`），负责软导航、loading 骨架屏和渐进增强 action 表单（带原生 POST + 303 回退）。
 - `loading.dart` 是页面级（最近祖先），不支持按布局独立 loading。流式 SSR 和软导航期间的 `Document.head` 标签替换尚未实现。
 - Jaspr 在 SSR 渲染时会打印缺少 `.client.dart` 的警告；纯 SSR 模式下无害。
-- 在较慢的机器上 JIT `dart run` 启动慢；`njaspr dev` 通过预编译 kernel 快照（`.next_jaspr/dev_server.dill`）加快启动/重启。
-- 无 `.next_jaspr` 或 `bin/server.dart` 时 CLI 会给出明确错误；`dev` 需要 `bin/server.dart` 调用 `startNextJaspr(...)`（错误信息提示为 `runNextJaspr(...)`，但预渲染模式要求 `startNextJaspr`）。
+- 在较慢的机器上 JIT `dart run` 启动慢；`jaspr_next dev` 通过预编译 kernel 快照（`.jaspr_next/dev_server.dill`）加快启动/重启。
+- 无 `.jaspr_next` 或 `bin/server.dart` 时 CLI 会给出明确错误；`dev` 需要 `bin/server.dart` 调用 `startJasprNext(...)`（错误信息提示为 `runJasprNext(...)`，但预渲染模式要求 `startJasprNext`）。

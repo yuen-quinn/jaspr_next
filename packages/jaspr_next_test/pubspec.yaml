@@ -1,0 +1,16 @@
+name: jaspr_next_test
+description: Test helpers for jaspr_next applications.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  jaspr_next:
+    path: ../jaspr_next
+  shelf: ^1.4.0
+  shelf_static: ^1.1.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

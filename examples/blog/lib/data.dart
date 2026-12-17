@@ -1,7 +1,7 @@
 import 'package:blog_example/db.dart';
 import 'package:blog_example/models/post.dart';
 import 'package:blog_example/models/todo.dart';
-import 'package:next_jaspr_orm/next_jaspr_orm.dart';
+import 'package:jaspr_next_orm/jaspr_next_orm.dart';
 
 OrmSession _session() {
   try {
@@ -62,7 +62,7 @@ class PostRepo {
     await Posts.insertAll([
       const PostInsert(
         slug: 'hello',
-        title: 'Hello next_jaspr',
+        title: 'Hello jaspr_next',
         summary: 'A tiny Next.js-style framework for Jaspr.',
         body:
             'Routes are files. Pages are Jaspr components. Data loads on the server.',

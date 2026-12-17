@@ -1,4 +1,4 @@
-import 'package:next_jaspr_orm/orm.dart';
+import 'package:jaspr_next_orm/orm.dart';
 
 part 'post.g.dart';
 

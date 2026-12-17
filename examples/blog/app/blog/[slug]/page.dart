@@ -1,7 +1,7 @@
 import 'package:blog_example/data.dart';
-import 'package:next_jaspr/server.dart';
+import 'package:jaspr_next/server.dart';
 
-import '../../../.next_jaspr/route_paths.g.dart';
+import '../../../.jaspr_next/route_paths.g.dart';
 
 final page = PageModule(
   prerender: PrerenderConfig(

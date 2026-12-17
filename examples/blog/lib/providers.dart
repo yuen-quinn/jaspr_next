@@ -1,9 +1,9 @@
 import 'package:blog_example/models/post.dart';
 import 'package:blog_example/models/todo.dart';
-import 'package:next_jaspr/server.dart';
+import 'package:jaspr_next/server.dart';
 
 /// Providers can reach the current request (services, cookies, ...) through
-/// [requestContextProvider], which next_jaspr overrides for every render.
+/// [requestContextProvider], which jaspr_next overrides for every render.
 ///
 /// Page `load` functions await the ORM repositories and stash the rows in
 /// `ctx.locals`, so components can still watch synchronous providers.

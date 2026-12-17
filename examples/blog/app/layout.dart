@@ -1,6 +1,6 @@
-import 'package:next_jaspr/server.dart';
+import 'package:jaspr_next/server.dart';
 
-import '../.next_jaspr/route_paths.g.dart';
+import '../.jaspr_next/route_paths.g.dart';
 
 final layout = LayoutModule(
   render: (ctx, child, _) => Component.fragment([
@@ -16,7 +16,7 @@ final layout = LayoutModule(
             a(
               classes: 'font-semibold text-slate-900 hover:text-blue-700',
               href: RoutePaths.home,
-              [Component.text('next_jaspr')],
+              [Component.text('jaspr_next')],
             ),
             div(classes: 'flex items-center gap-4 text-sm', [
               a(
@@ -40,7 +40,7 @@ final layout = LayoutModule(
       ]),
       main_(classes: 'mx-auto max-w-3xl px-5 py-8', [child]),
       footer(classes: 'mx-auto max-w-3xl px-5 pb-10 text-sm text-slate-500', [
-        p([Component.text('Built with next_jaspr + Jaspr')]),
+        p([Component.text('Built with jaspr_next + Jaspr')]),
       ]),
     ]),
   ]),

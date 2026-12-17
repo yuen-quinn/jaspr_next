@@ -1,5 +1,5 @@
 import 'package:blog_example/providers.dart';
-import 'package:next_jaspr/server.dart';
+import 'package:jaspr_next/server.dart';
 
 /// Riverpod-powered post list: reads [postsProvider] with `context.watch`.
 class PostList extends StatelessComponent {

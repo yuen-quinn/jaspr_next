@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 import 'dart:convert';
-import 'package:next_jaspr_orm/next_jaspr_orm.dart';
+import 'package:jaspr_next_orm/jaspr_next_orm.dart';
 
 final class Migration1797477194718 extends Migration {
   const Migration1797477194718() : super(1797477194718, name: 'schema');

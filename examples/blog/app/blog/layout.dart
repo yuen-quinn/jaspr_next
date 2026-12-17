@@ -1,5 +1,5 @@
 import 'package:blog_example/data.dart';
-import 'package:next_jaspr/server.dart';
+import 'package:jaspr_next/server.dart';
 
 final layout = LayoutModule(
   load: (ctx) async => (await ctx.get<PostRepo>().latest()).length,

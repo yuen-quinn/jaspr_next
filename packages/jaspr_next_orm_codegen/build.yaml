@@ -1,0 +1,8 @@
+builders:
+  nj_orm:
+    import: "package:jaspr_next_orm_codegen/builder.dart"
+    builder_factories: ["ormBuilder"]
+    build_extensions: {".dart": [".nj_orm.g.part"]}
+    auto_apply: dependents
+    build_to: cache
+    applies_builders: ["source_gen|combining_builder"]

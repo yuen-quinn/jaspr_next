@@ -1,7 +1,7 @@
 import 'package:blog_example/models/post.dart';
 import 'package:blog_example/models/todo.dart';
-import 'package:next_jaspr_env/next_jaspr_env.dart';
-import 'package:next_jaspr_orm/next_jaspr_orm.dart';
+import 'package:jaspr_next_env/jaspr_next_env.dart';
+import 'package:jaspr_next_orm/jaspr_next_orm.dart';
 
 String databaseUrl() =>
     envOrNull('DATABASE_URL') ??
@@ -13,10 +13,12 @@ final orm = Orm(
     database: PostgresDatabase(databaseUrl()),
     tables: [Posts, Todos],
     snowflake: const SnowflakeConfig(nodeId: 4),
-    debug: env('NEXT_JASPR_DEBUG', defaultValue: 'true') != 'false',
+    debug: env('JASPR_NEXT_DEBUG', defaultValue: 'true') != 'false',
     cacheTags: {
       Posts: const {'posts'},
       Todos: const {'todos'},
     },
   ),
 );
+
+Future<void> main(List<String> args) => orm.runCli(args);

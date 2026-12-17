@@ -249,14 +249,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.3.2"
-  hotreloader:
-    dependency: transitive
-    description:
-      name: hotreloader
-      sha256: f7d4aff79897fded49f372f3f482ade79b3887d4db0d45a7a70f0f2f6bc44144
-      url: "https://pub.dev"
-    source: hosted
-    version: "4.5.0"
   html:
     dependency: transitive
     description:
@@ -309,18 +301,53 @@ packages:
     dependency: transitive
     description:
       name: jaspr
-      sha256: c4e7459389fadb3f48ed7c2d5165b000ad93f4aaa08f86a490eaf5d3b652bb3e
+      sha256: "3a4fb511e1ba9c9f9f7dbeced8cdd19c342e47f489b88c35d03129c574aae878"
       url: "https://pub.dev"
     source: hosted
-    version: "0.23.5"
+    version: "0.24.0-beta.3"
+  jaspr_next:
+    dependency: transitive
+    description:
+      path: "../../packages/jaspr_next"
+      relative: true
+    source: path
+    version: "0.1.0"
+  jaspr_next_env:
+    dependency: transitive
+    description:
+      path: "../../packages/jaspr_next_env"
+      relative: true
+    source: path
+    version: "0.1.0"
+  jaspr_next_middleware:
+    dependency: transitive
+    description:
+      path: "../../packages/jaspr_next_middleware"
+      relative: true
+    source: path
+    version: "0.1.0"
+  jaspr_next_orm:
+    dependency: "direct main"
+    description:
+      path: "../../packages/jaspr_next_orm"
+      relative: true
+    source: path
+    version: "0.1.0-dev.1"
+  jaspr_next_orm_codegen:
+    dependency: "direct dev"
+    description:
+      path: "../../packages/jaspr_next_orm_codegen"
+      relative: true
+    source: path
+    version: "0.1.0-dev.1"
   jaspr_riverpod:
     dependency: transitive
     description:
       name: jaspr_riverpod
-      sha256: "76858bb0dd6ad618bc808f33cff304bd70e62c21d8ef98d4e06dbd71df772fa1"
+      sha256: "7405e9d93a7628f9528769781086a29d6b3577841a84362813a243676ada6a32"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.6"
+    version: "0.5.0-beta-1"
   json_annotation:
     dependency: transitive
     description:
@@ -377,27 +404,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
-  next_jaspr:
-    dependency: transitive
-    description:
-      path: "../../packages/next_jaspr"
-      relative: true
-    source: path
-    version: "0.1.0"
-  next_jaspr_orm:
-    dependency: "direct main"
-    description:
-      path: "../../packages/next_jaspr_orm"
-      relative: true
-    source: path
-    version: "0.1.0-dev.1"
-  next_jaspr_orm_codegen:
-    dependency: "direct dev"
-    description:
-      path: "../../packages/next_jaspr_orm_codegen"
-      relative: true
-    source: path
-    version: "0.1.0-dev.1"
   package_config:
     dependency: transitive
     description:
@@ -542,6 +548,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.10.2"
+  sse:
+    dependency: transitive
+    description:
+      name: sse
+      sha256: a9a804dbde8bfd369da3b4aa241d44d63a6486a97388c54ec166073d88c52302
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.2.0"
   stack_trace:
     dependency: transitive
     description:
@@ -695,4 +709,4 @@ packages:
     source: hosted
     version: "3.1.4"
 sdks:
-  dart: ">=3.12.0 <4.0.0"
+  dart: ">=3.13.0 <4.0.0"
