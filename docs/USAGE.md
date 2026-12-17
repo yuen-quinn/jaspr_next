@@ -4,6 +4,7 @@ next_jaspr 是一个面向 Dart + [Jaspr](https://pub.dev/packages/jaspr)（`jas
 
 - 仓库内运行时：`packages/next_jaspr`
 - 独立中间件原语：`packages/next_jaspr_middleware`（仅依赖 `shelf`）
+- 环境变量：`packages/next_jaspr_env`（Next.js 风格 `.env` 加载与 `env()` 辅助函数）
 - CLI：`packages/next_jaspr_cli`（命令名 `njaspr`）
 - 测试客户端：`packages/next_jaspr_test`
 - 示例：`examples/blog`
@@ -202,8 +203,37 @@ final config = NextJasprConfig(
 - `jaspr/dom.dart`、`jaspr/server.dart`
 - `jaspr_riverpod`（含 `Override`）
 - `next_jaspr_middleware`
+- `next_jaspr_env`（`env()`、`envOrNull()`、`Env`、`loadEnvConfig`、`loadEnvFile`、`parseDotenv`）
 - `shelf` 的 `Handler`、`Request`、`Response`
 - 框架全部 API：`PageModule`、`LayoutModule`、`ApiRouteModule`、`ServerAction`、`NextJasprConfig`、`cached`、`revalidateTag`、`revalidatePath`、`ApiResponse`、异常类型、`requestContextProvider`、`createRequestProviderContainer`、`JasprRenderer` 等。
+
+### 5.4 环境变量（next_jaspr_env）
+
+`.env` 文件按 Next.js 优先级加载（从高到低）：
+
+1. `.env.<mode>.local`
+2. `.env.local`（`test` 模式下跳过）
+3. `.env.<mode>`
+4. `.env`
+
+已存在的进程环境变量始终优先于文件中的值，先加载的文件优先于后加载的文件。`mode` 默认取 `NODE_ENV`，未设置时由 `dev` 决定为 `development` 或 `production`。
+
+```dart
+import 'package:next_jaspr_env/next_jaspr_env.dart';
+
+void main() {
+  loadEnvConfig(Directory.current.path, dev: true); // 同时安装为 Env.current
+  final url = env('DATABASE_URL'); // 缺失时抛 EnvNotFoundException
+  final publicUrl = env('NEXT_PUBLIC_SITE_URL', defaultValue: 'http://localhost:8080');
+  final optional = envOrNull('OPTIONAL_KEY');
+}
+```
+
+- 值支持变量展开：`$KEY`、`${KEY}`、`${KEY:-default}`、`${KEY-default}`、`${KEY:+alt}`、`${KEY+alt}`，可跨文件引用。
+- `parseDotenv(contents, environment: ...)` 可单独解析文本，支持注释、`export ` 前缀、单引号（不展开）、双引号（转义与多行）、无引号值及 ` #` 行内注释；`expand: false` 保留原始值。
+- `loadEnvFile(path)` 加载单个指定文件；`log` 回调会收到每个已加载文件的提示。
+- `Env.current` 首次访问时默认从当前目录懒加载 `.env`（`Env.autoLoad = false` 可关闭，`Env.reset()` 清除缓存）；`env.publicValues` 返回所有 `NEXT_PUBLIC_*` 变量。
+- `njaspr dev` / `build` / `start` / `db` 会从项目根目录加载 `.env` 并将其传给子进程；`build` 与 `start` 使用生产模式，`dev` 与 `db` 使用开发模式。
 
 ---
 

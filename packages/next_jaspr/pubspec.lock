@@ -257,6 +257,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
+  next_jaspr_env:
+    dependency: "direct main"
+    description:
+      path: "../next_jaspr_env"
+      relative: true
+    source: path
+    version: "0.1.0"
   next_jaspr_middleware:
     dependency: "direct main"
     description:

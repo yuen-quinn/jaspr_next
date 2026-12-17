@@ -407,6 +407,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  next_jaspr_env:
+    dependency: transitive
+    description:
+      path: "../../packages/next_jaspr_env"
+      relative: true
+    source: path
+    version: "0.1.0"
   next_jaspr_middleware:
     dependency: transitive
     description:

@@ -7,6 +7,7 @@ A Next.js-style file-system backend framework for Dart and [Jaspr](https://pub.d
 | Path | Purpose |
 | --- | --- |
 | `packages/next_jaspr` | Runtime: shelf handler, routing, contexts, rendering adapter, actions, cache, Riverpod bridge |
+| `packages/next_jaspr_env` | Next.js-style `.env` loader (`loadEnvConfig`, `parseDotenv`, `env()` helper); no runtime dependencies |
 | `packages/next_jaspr_middleware` | Standalone Next.js-style middleware primitives (`NextRequest`, `NextResponse`, matchers, headers, cookies, `NextURL`); depends only on `shelf` |
 | `packages/next_jaspr_cli` | CLI (`njaspr`): create scaffold, route scanner, code generator, dev/build/start, tailwind |
 | `packages/next_jaspr_test` | In-process test client for routes |
@@ -72,6 +73,7 @@ Future<void> main() async {
 
 ```bash
 (cd packages/next_jaspr_middleware && dart test) # 8 tests: NextURL, headers, cookies, matchers, NextResponse
+(cd packages/next_jaspr_env && dart test)  # 20 tests: dotenv parsing, expansion, file precedence, env() helpers
 (cd packages/next_jaspr && dart test)      # 66 tests: unit, middleware, behavior and property tests
 (cd packages/next_jaspr_cli && dart test) # 11 tests: scanner, codegen and create
 (cd examples/blog && dart test)           # 41 end-to-end tests (PostgreSQL required)

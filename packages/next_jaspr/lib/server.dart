@@ -6,6 +6,7 @@ export 'package:jaspr/dom.dart';
 export 'package:jaspr/server.dart';
 export 'package:jaspr_riverpod/jaspr_riverpod.dart';
 export 'package:jaspr_riverpod/misc.dart' show Override;
+export 'package:next_jaspr_env/next_jaspr_env.dart';
 export 'package:next_jaspr_middleware/next_jaspr_middleware.dart';
 export 'package:shelf/shelf.dart' show Handler, Request, Response;
 

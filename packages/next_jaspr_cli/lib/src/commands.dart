@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:args/args.dart' show ArgParser, ArgResults;
 import 'package:args/command_runner.dart';
+import 'package:next_jaspr_env/next_jaspr_env.dart';
 import 'package:path/path.dart' as p;
 
 import 'create.dart';
@@ -15,6 +16,15 @@ import 'tailwind.dart';
 const _missingServer =
     '[njaspr] Missing bin/server.dart. It should call '
     'runNextJaspr(config: config, manifest: buildManifest()).';
+
+Map<String, String> _projectEnv(String root, {required bool dev, bool log = false}) {
+  return loadEnvConfig(
+    root,
+    dev: dev,
+    install: false,
+    log: log ? (message) => stdout.writeln('[njaspr] $message') : null,
+  ).values;
+}
 
 Future<void> runCli(List<String> args) async {
   final runner = CommandRunner<int>('njaspr', 'next_jaspr: Next.js-style backend framework for Jaspr.')
@@ -105,6 +115,8 @@ _FnCommand _dbCommand() => _FnCommand(
         if (args['steps'] != null) '--steps=${args['steps']}',
       ],
       workingDirectory: root,
+      environment: _projectEnv(root, dev: true, log: true),
+      includeParentEnvironment: false,
     );
     stdout.write(result.stdout);
     stderr.write(result.stderr);
@@ -181,6 +193,7 @@ _FnCommand _devCommand() {
     run: (args) async {
       final root = _root(args);
       final appDir = args['app-dir'] as String;
+      var loggedEnv = false;
       bool regenerate() {
         try {
           final result = scanProject(root, appDir: appDir);
@@ -220,8 +233,11 @@ _FnCommand _devCommand() {
           Platform.resolvedExecutable,
           [dill],
           workingDirectory: root,
+          environment: _projectEnv(root, dev: true, log: !loggedEnv),
+          includeParentEnvironment: false,
           mode: ProcessStartMode.inheritStdio,
         );
+        loggedEnv = true;
         unawaited(
           child!.exitCode.then((code) {
             if (child != null) stderr.writeln('[njaspr] Server exited with code $code');
@@ -321,7 +337,7 @@ _FnCommand _buildCommand() => _FnCommand(
       const [],
       workingDirectory: root,
       environment: {
-        ...Platform.environment,
+        ..._projectEnv(root, dev: false, log: true),
         'NEXT_JASPR_PRERENDER_OUT': p.join(buildDir.path, 'static'),
       },
       includeParentEnvironment: false,
@@ -367,6 +383,8 @@ _FnCommand _startCommand() => _FnCommand(
       executable,
       const [],
       workingDirectory: buildDir,
+      environment: _projectEnv(_root(args), dev: false),
+      includeParentEnvironment: false,
       mode: ProcessStartMode.inheritStdio,
     );
     ProcessSignal.sigint.watch().listen((_) => process.kill(ProcessSignal.sigterm));

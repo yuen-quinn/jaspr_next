@@ -8,6 +8,8 @@ environment:
 dependencies:
   jaspr: ^0.23.5
   jaspr_riverpod: ^0.4.6
+  next_jaspr_env:
+    path: ../next_jaspr_env
   next_jaspr_middleware:
     path: ../next_jaspr_middleware
   path: ^1.9.0
