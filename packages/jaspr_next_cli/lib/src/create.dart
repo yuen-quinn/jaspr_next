@@ -909,6 +909,7 @@ final orm = Orm(
   OrmConfig(
     database: PostgresDatabase(databaseUrl()),
     tables: [Notes],
+    snowflake: const SnowflakeConfig(nodeId: 1),
     debug: env('JASPR_NEXT_DEBUG', defaultValue: 'true') != 'false',
     cacheTags: {Notes: const {'notes'}},
   ),

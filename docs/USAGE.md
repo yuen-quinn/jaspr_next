@@ -812,7 +812,7 @@ Dockerfile 采用与官方 Jaspr 模板一致的多阶段构建：
 
 - 构建阶段默认跳过预渲染（`--skip-prerender`），因为预渲染会打开 ORM 连接并可能查询数据库；运行时预渲染路由会回退为动态 SSR。
 - 镜像内同时包含 `db` 可执行文件（由 `lib/db.dart` 编译），Compose 用它执行 `./db migrate`；`examples/blog` 已预置 `lib/orm/migrations/` 迁移。
-- 生产环境需要提供 `DATABASE_URL` 与 `NJ_ORM_NODE_ID`（雪花 ID 节点号，多实例部署时每个实例需不同）；示例应用在 `lib/db.dart` 中已配置 `SnowflakeConfig(nodeId: 4)`。
+- 生产环境需要提供 `DATABASE_URL`；雪花 ID 节点号默认由 `OrmConfig.snowflake` 提供（示例应用为 `nodeId: 4`，脚手架默认 `nodeId: 1`），多实例部署时可用 `NJ_ORM_NODE_ID` 环境变量覆盖为每个实例不同的值。
 - `jaspr_next create` 生成的脚手架同样包含 `Dockerfile` 与 `.dockerignore`，使用 GitHub git 依赖（构建阶段会安装 `git`），可直接 `docker build -t <app> .`。
 
 ---

@@ -160,6 +160,7 @@ void main() {
           p.join(target, 'lib', 'db.dart'),
         ).readAsStringSync();
         expect(db, contains('tables: [Notes]'));
+        expect(db, contains('snowflake: const SnowflakeConfig(nodeId: 1)'));
         expect(db, contains('DATABASE_URL'));
         expect(db, contains('jaspr_next_env'));
         expect(db, contains('orm.runCli(args)'));
