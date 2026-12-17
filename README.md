@@ -28,7 +28,7 @@ dart run next_jaspr_cli dev
 Without `--framework-path` the scaffold uses hosted `next_jaspr: ^0.1.0` / `next_jaspr_cli: ^0.1.0` / `next_jaspr_test: ^0.1.0` constraints. The generated project includes:
 
 - `app/` pages (`page.dart`, `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart`, `about/page.dart`), API routes (`api/hello/route.dart`, ORM-backed `api/notes/route.dart`), and `app/middleware.dart` (`NextRequest` / `NextResponse` + matcher)
-- `lib/db.dart` (`Orm` config via `DATABASE_URL` + cache tags), `lib/models/note.dart` with pre-generated `note.g.dart`, and `bin/db.dart` for `njaspr db ...`
+- `lib/db.dart` (`Orm` config via `env('DATABASE_URL')` from `next_jaspr_env` + cache tags), `lib/models/note.dart` with pre-generated `note.g.dart`, `bin/db.dart` for `njaspr db ...`, and `.env.example` (copy to `.env`)
 - `lib/providers.dart` with a Riverpod provider reading `requestContextProvider`
 - `next_jaspr_orm` dependency, `next_jaspr_orm_codegen` + `jaspr_tailwind: ^0.3.6` + `build_runner` dev dependencies, `jaspr_riverpod: ^0.4.6`
 - `web/styles.tw.css`, `tailwind.config.js` scanning `app/`, `lib/`, `web/`
@@ -44,6 +44,7 @@ cd examples/blog
 # jaspr_tailwind 0.3.6 (build_modules 5.x) requires Dart < 3.13; use Dart 3.12.x for the example.
 # The blog stores posts and todos in PostgreSQL (`DATABASE_URL` / `TEST_DATABASE_URL`,
 # defaulting to the local fixture `postgresql://postgres@127.0.0.1:55432/nj_orm_test`).
+cp .env.example .env              # optional: edit DATABASE_URL/PORT; loaded by next_jaspr_env
 dart pub get
 dart run next_jaspr_cli codegen   # scans app/ and action files -> .next_jaspr/routes.g.dart
 dart run next_jaspr_cli db generate

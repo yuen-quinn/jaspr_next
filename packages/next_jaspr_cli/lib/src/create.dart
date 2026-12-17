@@ -41,6 +41,7 @@ Future<CreateResult> createProject({
       'next_jaspr',
       'next_jaspr_cli',
       'next_jaspr_test',
+      'next_jaspr_env',
       'next_jaspr_orm',
       'next_jaspr_orm_codegen',
     ]) {
@@ -59,6 +60,7 @@ Future<CreateResult> createProject({
     'pubspec.yaml': _pubspec(
       packageName,
       dependency('next_jaspr'),
+      dependency('next_jaspr_env'),
       dependency('next_jaspr_orm'),
       dependency('next_jaspr_cli'),
       dependency('next_jaspr_test'),
@@ -85,6 +87,7 @@ Future<CreateResult> createProject({
     'test/app_test.dart': _testTemplate(packageName),
     'README.md': _readmeTemplate(packageName),
     '.gitignore': _gitignoreTemplate,
+    '.env.example': _envExampleTemplate,
   };
   for (final entry in files.entries) {
     final file = File(p.join(directory.path, entry.key));
@@ -114,6 +117,7 @@ String _packageNameFrom(String directoryName) {
 String _pubspec(
   String name,
   String nextJaspr,
+  String nextJasprEnv,
   String nextJasprOrm,
   String nextJasprCli,
   String nextJasprTest,
@@ -128,6 +132,7 @@ environment:
   sdk: '>=3.8.0 <3.13.0'
 dependencies:
 $nextJaspr
+$nextJasprEnv
 $nextJasprOrm
   jaspr: ^0.23.5
   jaspr_riverpod: ^0.4.6
@@ -145,8 +150,8 @@ import 'package:next_jaspr/server.dart';
 
 NextJasprConfig buildConfig({String prerenderDir = 'static'}) => NextJasprConfig(
       appDir: 'app',
-      port: 8080,
-      debug: true,
+      port: int.tryParse(env('PORT', defaultValue: '8080')) ?? 8080,
+      debug: env('NEXT_JASPR_DEBUG', defaultValue: 'true') != 'false',
       webDir: 'web',
       prerenderDir: prerenderDir,
     );
@@ -342,20 +347,20 @@ final route = ApiRouteModule(
 
 String _dbTemplate(String packageName) =>
     r'''
-import 'dart:io';
-
 import 'package:__PKG__/models/note.dart';
+import 'package:next_jaspr_env/next_jaspr_env.dart';
 import 'package:next_jaspr_orm/next_jaspr_orm.dart';
 
-String databaseUrl() =>
-    Platform.environment['DATABASE_URL'] ??
-    'postgresql://postgres@127.0.0.1:5432/postgres?sslmode=disable';
+String databaseUrl() => env(
+  'DATABASE_URL',
+  defaultValue: 'postgresql://postgres@127.0.0.1:5432/postgres?sslmode=disable',
+);
 
 final orm = Orm(
   OrmConfig(
     database: PostgresDatabase(databaseUrl()),
     tables: [Notes],
-    debug: true,
+    debug: env('NEXT_JASPR_DEBUG', defaultValue: 'true') != 'false',
     cacheTags: {Notes: const {'notes'}},
   ),
 );
@@ -627,7 +632,7 @@ A [next_jaspr](https://pub.dev/packages/next_jaspr) application with PostgreSQL 
 
 ```bash
 # Install the standalone Tailwind CLI and make sure `tailwindcss` is on PATH.
-export DATABASE_URL='postgresql://postgres@127.0.0.1:5432/postgres?sslmode=disable'
+cp .env.example .env                # edit DATABASE_URL if needed (loaded automatically)
 dart pub get
 dart run build_runner build          # regenerate ORM code after editing lib/models/
 dart run next_jaspr_cli codegen
@@ -645,13 +650,23 @@ dart run next_jaspr_cli start
 - `app/` — file-system routes: `page.dart`, `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart`, `route.dart`
 - `app/middleware.dart` — Next.js-style middleware (`NextRequest` / `NextResponse`, matcher)
 - `app/api/notes/route.dart` — ORM-backed JSON API (`GET` / `POST /api/notes`)
-- `lib/db.dart` — `Orm` configuration (`DATABASE_URL`) and cache tags
+- `lib/db.dart` — `Orm` configuration (`DATABASE_URL` via `next_jaspr_env`) and cache tags
 - `lib/models/note.dart` — `@Table` entity + generated `note.g.dart`
 - `bin/db.dart` — database CLI entry (`njaspr db generate|migrate|rollback|status|reset`)
 - `lib/providers.dart` — Riverpod providers; use `requestContextProvider` for request data
-- `next_jaspr.config.dart` — framework config
+- `next_jaspr.config.dart` — framework config (`PORT`, `NEXT_JASPR_DEBUG`)
+- `.env.example` — copy to `.env`; loaded by `next_jaspr_env` (shell env vars win)
 - `web/styles.tw.css` — Tailwind input
 - `tailwind.config.js` — scans `app/`, `lib/`, `web/`
+''';
+
+const _envExampleTemplate = '''
+# Copy to .env for local development (loaded by next_jaspr_env).
+# Shell environment variables take precedence over values in .env.
+DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres?sslmode=disable
+PORT=8080
+# Set to false to disable debug output.
+NEXT_JASPR_DEBUG=true
 ''';
 
 const _gitignoreTemplate = '''
@@ -659,4 +674,9 @@ const _gitignoreTemplate = '''
 build/
 .next_jaspr/
 web/styles.css
+
+# Local environment
+.env
+.env.*
+!.env.example
 ''';

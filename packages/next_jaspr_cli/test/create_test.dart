@@ -67,6 +67,7 @@ void main() {
           'test/app_test.dart',
           'README.md',
           '.gitignore',
+          '.env.example',
           '.next_jaspr/routes.g.dart',
           '.next_jaspr/route_paths.g.dart',
         ]) {
@@ -80,6 +81,7 @@ void main() {
         final pubspec = File(p.join(target, 'pubspec.yaml')).readAsStringSync();
         expect(pubspec, contains('name: my_app'));
         expect(pubspec, contains('jaspr_riverpod: ^0.4.6'));
+        expect(pubspec, contains('next_jaspr_env'));
         expect(pubspec, contains('next_jaspr_orm'));
         expect(pubspec, contains('next_jaspr_orm_codegen'));
         expect(pubspec, contains('jaspr_tailwind: ^0.3.6'));
@@ -120,6 +122,17 @@ void main() {
         ).readAsStringSync();
         expect(db, contains('tables: [Notes]'));
         expect(db, contains('DATABASE_URL'));
+        expect(db, contains('next_jaspr_env'));
+        final envExample = File(
+          p.join(target, '.env.example'),
+        ).readAsStringSync();
+        expect(envExample, contains('DATABASE_URL='));
+        expect(envExample, contains('NEXT_JASPR_DEBUG=true'));
+        final config = File(
+          p.join(target, 'next_jaspr.config.dart'),
+        ).readAsStringSync();
+        expect(config, contains("env('PORT'"));
+        expect(config, contains("env('NEXT_JASPR_DEBUG'"));
         final model = File(
           p.join(target, 'lib', 'models', 'note.dart'),
         ).readAsStringSync();

@@ -66,11 +66,11 @@ dart run next_jaspr_cli dev
   - `app/` 下的页面（`page.dart`、`layout.dart`、`loading.dart`、`error.dart`、`not_found.dart`、`about/page.dart`）
   - API 路由 `api/hello/route.dart` 与 ORM 驱动的 `api/notes/route.dart`
   - `app/middleware.dart`：Next.js 风格中间件（`NextResponse.next/redirect`、响应头、cookie、matcher）
-  - `lib/db.dart`（`Orm` 配置、`DATABASE_URL`、缓存标签）、`lib/models/note.dart` + 预生成 `note.g.dart`、`bin/db.dart`
+  - `lib/db.dart`（通过 `next_jaspr_env` 的 `env('DATABASE_URL')` 读取配置、缓存标签）、`lib/models/note.dart` + 预生成 `note.g.dart`、`bin/db.dart`
   - `lib/providers.dart`：使用 `requestContextProvider` 的 Riverpod provider
-  - 依赖 `next_jaspr_orm`、`jaspr_riverpod: ^0.4.6`，开发依赖 `next_jaspr_orm_codegen`、`jaspr_tailwind: ^0.3.6` + `build_runner`
+  - 依赖 `next_jaspr_env`、`next_jaspr_orm`、`jaspr_riverpod: ^0.4.6`，开发依赖 `next_jaspr_orm_codegen`、`jaspr_tailwind: ^0.3.6` + `build_runner`
   - `web/styles.tw.css`、`tailwind.config.js`（扫描 `app/`、`lib/`、`web/`）
-  - `bin/server.dart`（`orm.serveWithOrm(...)`）、`next_jaspr.config.dart`、测试和 README
+  - `bin/server.dart`（`orm.serveWithOrm(...)`）、`next_jaspr.config.dart`（读取 `PORT` / `NEXT_JASPR_DEBUG`）、`.env.example`、测试和 README
   - 预生成的 `.next_jaspr/routes.g.dart` 与 `route_paths.g.dart`
 
 运行示例应用：
@@ -78,6 +78,7 @@ dart run next_jaspr_cli dev
 ```bash
 cd examples/blog
 # 示例使用 PostgreSQL 存储 posts / todos（DATABASE_URL 或 TEST_DATABASE_URL，默认本地夹具 127.0.0.1:55432/nj_orm_test）
+cp .env.example .env              # 可选：复制后修改 DATABASE_URL / PORT，由 next_jaspr_env 自动加载
 dart pub get
 dart run next_jaspr_cli codegen   # 扫描 app/ 与 action 文件 -> .next_jaspr/routes.g.dart
 dart run next_jaspr_cli db generate

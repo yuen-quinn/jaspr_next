@@ -9,6 +9,8 @@ environment:
 dependencies:
   next_jaspr:
     path: ../../packages/next_jaspr
+  next_jaspr_env:
+    path: ../../packages/next_jaspr_env
   next_jaspr_orm:
     path: ../../packages/next_jaspr_orm
   jaspr: ^0.23.5

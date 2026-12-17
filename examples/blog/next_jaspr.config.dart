@@ -6,8 +6,8 @@ NextJasprConfig buildConfig({PostRepo? posts, TodoRepo? todos, String prerenderD
   final todoRepo = todos ?? TodoRepo();
   return NextJasprConfig(
     appDir: 'app',
-    port: 8080,
-    debug: true,
+    port: int.tryParse(env('PORT', defaultValue: '8080')) ?? 8080,
+    debug: env('NEXT_JASPR_DEBUG', defaultValue: 'true') != 'false',
     webDir: 'web',
     prerenderDir: prerenderDir,
     services: (ctx) => {

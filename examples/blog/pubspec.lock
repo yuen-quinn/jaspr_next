@@ -408,7 +408,7 @@ packages:
     source: path
     version: "0.1.0"
   next_jaspr_env:
-    dependency: transitive
+    dependency: "direct main"
     description:
       path: "../../packages/next_jaspr_env"
       relative: true
