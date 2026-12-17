@@ -1105,7 +1105,7 @@ final config = JasprNextConfig(
 - 匹配路由前会剥离 locale 前缀：`/zh/blog/hello` 匹配 `lib/blog/[slug]/page.dart`，`ctx.locale == 'zh'`，`ctx.path == '/blog/hello'`。
 - `asNeeded` 下访问 `/en/about` 会 308 到 `/about`；未加前缀的页面在 `localeDetection` 开启时会根据 Cookie 或 `Accept-Language`（支持 q 值）重定向到对应语言。重定向保留 query，并设置 `Vary: Accept-Language, Cookie`。
 - 访问带前缀 URL 会把语言写入 `NJ_LOCALE` Cookie（可通过 `cookieName` 配置）。
-- `never` 模式通过 `GET /_nj/locale/<locale>?next=/path` 切换语言（写 Cookie 后 303 跳转）。
+- 所有模式都通过 `GET /_nj/locale/<locale>?next=/path` 切换语言（写 Cookie 后 303 跳转），避免 `asNeeded` 切回默认语言时被旧 Cookie 重新重定向回原语言。
 - API 路由、静态资源、`/_nj/*` 不做 locale 前缀；`/zh/api/hello` 返回 404。中间件和配置 redirects/rewrites 匹配规范路径（已剥离前缀）；配置重定向的目标会自动本地化。
 - 中间件看到的 `nextUrl.pathname` 是规范路径，语言通过 `request.locale` 获取。
 
@@ -1127,7 +1127,7 @@ final page = PageModule(
 - `ctx.locale` / `ctx.locales` / `ctx.defaultLocale`
 - `ctx.t(key, [params])` / `ctx.translations`：当前语言 → 默认语言 → key 回退；`{name}` 插值；debug 模式下缺失 key 只 warning 一次。
 - `ctx.localizedPath(path, {locale})`：生成带当前/目标语言前缀的路径。
-- `ctx.localeSwitchUrl(locale)`：当前页面切换语言的链接（`never` 模式返回 `/_nj/locale/...`）。
+- `ctx.localeSwitchUrl(locale)`：当前页面切换语言的链接（统一指向 `/_nj/locale/<locale>?next=...`，并同步更新 Cookie）。
 - Riverpod：`localeProvider`、`translationsProvider`（基于 `requestContextProvider`）。
 - `<html lang="...">` 默认使用 `ctx.locale`（`ctx.meta.lang` 可覆盖）；`rtlLocales` 自动输出 `dir="rtl"`（`ctx.meta.dir` 可覆盖）。
 

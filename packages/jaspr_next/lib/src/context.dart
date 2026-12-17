@@ -70,16 +70,18 @@ class RequestContext extends NextRequest {
   }
 
   /// Link that switches the current page to [targetLocale].
+  ///
+  /// Always goes through the locale switch endpoint so the locale cookie is
+  /// updated. Linking directly to an unprefixed default-locale URL (asNeeded)
+  /// would otherwise be redirected back by locale detection using the stale
+  /// cookie from the previous locale.
   String localeSwitchUrl(String targetLocale) {
     final runtime = i18nRuntime;
     if (runtime == null) return path;
     final query = uri.hasQuery ? '?${uri.query}' : '';
-    if (runtime.config.localePrefix == LocalePrefix.never) {
-      final next = Uri.encodeQueryComponent('$path$query');
-      return '/_nj/locale/$targetLocale?next=$next';
-    }
     final canonical = runtime.stripLocaleFromPath(path);
-    return '${runtime.localizePath(canonical, targetLocale)}$query';
+    final next = Uri.encodeQueryComponent('$canonical$query');
+    return '/_nj/locale/$targetLocale?next=$next';
   }
 }
 

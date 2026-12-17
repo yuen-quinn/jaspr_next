@@ -207,7 +207,7 @@ void main() {
       expect(en.bodyText, contains('Hello, Alex!'));
       expect(en.bodyText, contains('English fallback'));
       expect(en.bodyText, contains('href=/about'));
-      expect(en.bodyText, contains('switch=/zh/about'));
+      expect(en.bodyText, contains('switch=/_nj/locale/zh?next=%2Fabout'));
       expect(en.bodyText, contains('<html lang="en"'));
 
       final zh = await _send(handler, 'GET', '/zh/about');
@@ -215,10 +215,46 @@ void main() {
       expect(zh.bodyText, contains('关于'));
       expect(zh.bodyText, contains('你好，Alex！'));
       expect(zh.bodyText, contains('href=/zh/about'));
-      expect(zh.bodyText, contains('switch=/about'));
+      expect(zh.bodyText, contains('switch=/_nj/locale/en?next=%2Fabout'));
       expect(zh.bodyText, contains('<html lang="zh"'));
       expect(zh.bodyText, contains('locale=zh'));
       expect(zh.header('set-cookie'), contains('NJ_LOCALE=zh'));
+    });
+
+    test('asNeeded switch link updates the cookie and switches back to default', () async {
+      final handler = _handler();
+      final switchToZh = await _send(handler, 'GET', '/_nj/locale/zh?next=/about');
+      expect(switchToZh.statusCode, 303);
+      expect(switchToZh.header('location'), '/zh/about');
+      expect(switchToZh.header('set-cookie'), contains('NJ_LOCALE=zh'));
+
+      final zh = await _send(
+        handler,
+        'GET',
+        '/zh/about',
+        headers: {'cookie': 'NJ_LOCALE=zh'},
+      );
+      expect(zh.bodyText, contains('switch=/_nj/locale/en?next=%2Fabout'));
+
+      final switchToEn = await _send(
+        handler,
+        'GET',
+        '/_nj/locale/en?next=/about',
+        headers: {'cookie': 'NJ_LOCALE=zh'},
+      );
+      expect(switchToEn.statusCode, 303);
+      expect(switchToEn.header('location'), '/about');
+      expect(switchToEn.header('set-cookie'), contains('NJ_LOCALE=en'));
+
+      final en = await _send(
+        handler,
+        'GET',
+        '/about',
+        headers: {'cookie': 'NJ_LOCALE=en'},
+      );
+      expect(en.statusCode, 200);
+      expect(en.bodyText, contains('About'));
+      expect(en.bodyText, isNot(contains('关于')));
     });
 
     test('default locale prefix redirects away in asNeeded', () async {

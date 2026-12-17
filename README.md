@@ -445,7 +445,7 @@ Catalogs live in `i18n/<locale>.json` (nested JSON is flattened to dotted keys):
 - The locale prefix is stripped before route matching: `/zh/blog/hello` renders `lib/blog/[slug]/page.dart` with `ctx.locale == 'zh'` and `ctx.path == '/blog/hello'`.
 - `asNeeded` redirects `/en/about` → `/about`; unprefixed pages redirect to the detected locale (cookie or `Accept-Language`, q-values supported) when `localeDetection` is enabled. Redirects preserve query strings and set `Vary: Accept-Language, Cookie`.
 - Visiting a prefixed URL remembers the locale in the `NJ_LOCALE` cookie (configurable via `cookieName`).
-- `never` mode switches locale through `GET /_nj/locale/<locale>?next=/path`, which sets the cookie and redirects.
+- All prefix modes switch locale through `GET /_nj/locale/<locale>?next=/path`, which sets the cookie and redirects (avoids stale-cookie redirects when switching back to the default locale in `asNeeded` mode).
 - API routes, static assets and `/_nj/*` are never localized; `/zh/api/hello` returns 404. Middleware and config redirect/rewrite rules match the canonical (prefix-stripped) path; config redirect targets are localized automatically.
 - Middleware sees the canonical `nextUrl.pathname` and the resolved locale on `request.locale`.
 
@@ -467,7 +467,7 @@ final page = PageModule(
 - `ctx.locale`, `ctx.locales`, `ctx.defaultLocale`
 - `ctx.t(key, [params])` / `ctx.translations`: current locale → default locale → key fallback; `{name}` placeholders; debug logs missing keys once.
 - `ctx.localizedPath(path, {locale})`: builds a prefixed path for the current/target locale.
-- `ctx.localeSwitchUrl(locale)`: link to the current page in another locale (uses `/_nj/locale/...` for `never`).
+- `ctx.localeSwitchUrl(locale)`: link to the current page in another locale (always uses `/_nj/locale/<locale>?next=...` and updates the locale cookie).
 - Riverpod: `localeProvider` and `translationsProvider` (bound to `requestContextProvider`).
 - `<html lang="...">` defaults to `ctx.locale` (`ctx.meta.lang` overrides it); `dir="rtl"` is set automatically for `rtlLocales` (`ctx.meta.dir` overrides it).
 
