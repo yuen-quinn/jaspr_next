@@ -1,7 +1,7 @@
-import 'package:blog_example/data.dart';
 import 'package:jaspr_next/server.dart';
 
 import '../../../.jaspr_next/route_paths.g.dart';
+import '../../data.dart';
 
 final page = PageModule(
   prerender: PrerenderConfig(
@@ -24,7 +24,7 @@ final page = PageModule(
       p([Component.text(post.summary)]),
       p([Component.text(post.body)]),
       p([
-        a([Component.text('← Back to blog')], href: RoutePaths.blog),
+        a([Component.text(ctx.t('blog.back'))], href: ctx.localizedPath(RoutePaths.blog)),
       ]),
     ]);
   },

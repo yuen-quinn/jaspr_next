@@ -80,16 +80,17 @@ String _root(ArgResults args) => p.normalize(p.absolute(args['root'] as String))
 
 _FnCommand _dbCommand() => _FnCommand(
   'db',
-  'Run lib/db.dart commands: generate, migrate, rollback, status, reset.',
+  'Run app/db.dart (or lib/db.dart) commands: generate, migrate, rollback, status, reset.',
+  appDirOption: true,
   configure: (parser) => parser
-    ..addFlag('force', help: 'Forward --force to lib/db.dart.', negatable: false)
-    ..addFlag('dry-run', help: 'Forward --dry-run to lib/db.dart.', negatable: false)
+    ..addFlag('force', help: 'Forward --force to db.dart.', negatable: false)
+    ..addFlag('dry-run', help: 'Forward --dry-run to db.dart.', negatable: false)
     ..addFlag(
       'allow-destructive',
-      help: 'Forward --allow-destructive to lib/db.dart.',
+      help: 'Forward --allow-destructive to db.dart.',
       negatable: false,
     )
-    ..addOption('steps', help: 'Forward --steps=N to lib/db.dart.'),
+    ..addOption('steps', help: 'Forward --steps=N to db.dart.'),
   run: (args) async {
     final rest = args.rest;
     if (rest.isEmpty) {
@@ -99,15 +100,21 @@ _FnCommand _dbCommand() => _FnCommand(
       return 64;
     }
     final root = _root(args);
-    if (!File(p.join(root, 'lib', 'db.dart')).existsSync()) {
-      stderr.writeln('[jaspr_next] Missing lib/db.dart.');
+    final appDir = args['app-dir'] as String;
+    final candidates = [
+      p.join(root, appDir, 'db.dart'),
+      p.join(root, 'lib', 'db.dart'),
+    ];
+    final dbFile = candidates.where((path) => File(path).existsSync()).firstOrNull;
+    if (dbFile == null) {
+      stderr.writeln('[jaspr_next] Missing $appDir/db.dart or lib/db.dart.');
       return 1;
     }
     final result = await Process.run(
       Platform.resolvedExecutable,
       [
         'run',
-        'lib/db.dart',
+        p.relative(dbFile, from: root),
         ...rest,
         if (args['force'] as bool) '--force',
         if (args['dry-run'] as bool) '--dry-run',
@@ -131,9 +138,13 @@ _FnCommand _codegenCommand() => _FnCommand(
   run: (args) async {
     final result = scanProject(_root(args), appDir: args['app-dir'] as String);
     generateProject(result);
+    for (final warning in result.i18n?.warnings ?? const <String>[]) {
+      stderr.writeln('[jaspr_next] i18n warning: $warning');
+    }
     stdout.writeln(
       '[jaspr_next] Generated ${result.pages.length} page route(s), '
-      '${result.apis.length} API route(s), ${result.actions.length} action(s).',
+      '${result.apis.length} API route(s), ${result.actions.length} action(s)'
+      '${result.i18n == null ? '' : ', ${result.i18n!.messages.length} locale(s)'}.',
     );
     return 0;
   },

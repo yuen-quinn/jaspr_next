@@ -1,5 +1,6 @@
-import 'package:blog_example/providers.dart';
 import 'package:jaspr_next/server.dart';
+
+import '../providers.dart';
 
 class TodosView extends StatelessComponent {
   const TodosView({super.key});
@@ -7,9 +8,10 @@ class TodosView extends StatelessComponent {
   @override
   Component build(BuildContext context) {
     final items = context.watch(todosProvider);
+    final t = context.watch(translationsProvider);
     if (items.isEmpty) {
       return p(classes: 'mt-4 text-slate-500', [
-        Component.text('Nothing here yet.'),
+        Component.text(t.t('todos.empty')),
       ]);
     }
     return ul(classes: 'mt-4 space-y-2', [

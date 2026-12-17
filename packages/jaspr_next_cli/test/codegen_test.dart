@@ -297,4 +297,77 @@ void main() {
       );
     });
   });
+
+  group('i18n catalogs', () {
+    test('scans nested JSON, flattens keys and reports missing translations', () {
+      final root = _tempProject();
+      _write(root, 'app/page.dart', 'final page = 1;\n');
+      _write(
+        root,
+        'i18n/en.json',
+        '{"nav":{"home":"Home","about":"About"},"greeting":"Hello, {name}!"}\n',
+      );
+      _write(
+        root,
+        'i18n/zh.json',
+        '{"nav":{"home":"首页"},"greeting":"你好，{name}！"}\n',
+      );
+
+      final scan = scanProject(root.path);
+      expect(scan.i18n, isNotNull);
+      expect(scan.i18n!.messages['en'], {
+        'nav.home': 'Home',
+        'nav.about': 'About',
+        'greeting': 'Hello, {name}!',
+      });
+      expect(scan.i18n!.messages['zh'], {
+        'nav.home': '首页',
+        'greeting': '你好，{name}！',
+      });
+      expect(scan.i18n!.warnings, hasLength(1));
+      expect(scan.i18n!.warnings.first, contains('i18n/zh.json'));
+      expect(scan.i18n!.warnings.first, contains('nav.about'));
+
+      final files = generateProject(scan);
+      expect(files.map((file) => p.basename(file.path)), contains('i18n.g.dart'));
+      final generated = File(
+        p.join(root.path, '.jaspr_next', 'i18n.g.dart'),
+      ).readAsStringSync();
+      expect(generated, contains('const List<String> i18nLocales'));
+      expect(generated, contains("'en'"));
+      expect(generated, contains("'zh'"));
+      expect(generated, contains("'nav.home': '首页'"));
+      expect(generated, contains("'greeting': '你好，{name}！'"));
+    });
+
+    test('rejects invalid JSON and non-object catalogs', () {
+      final invalid = _tempProject();
+      _write(invalid, 'app/page.dart', 'final page = 1;\n');
+      _write(invalid, 'i18n/en.json', '{not json');
+      expect(
+        () => scanProject(invalid.path),
+        throwsA(
+          isA<CodegenException>().having(
+            (error) => error.message,
+            'message',
+            contains('Invalid JSON in i18n/en.json'),
+          ),
+        ),
+      );
+
+      final list = _tempProject();
+      _write(list, 'app/page.dart', 'final page = 1;\n');
+      _write(list, 'i18n/en.json', '[]');
+      expect(
+        () => scanProject(list.path),
+        throwsA(
+          isA<CodegenException>().having(
+            (error) => error.message,
+            'message',
+            contains('must contain a JSON object'),
+          ),
+        ),
+      );
+    });
+  });
 }

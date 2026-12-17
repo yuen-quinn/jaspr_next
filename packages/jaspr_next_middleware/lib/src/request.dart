@@ -60,6 +60,9 @@ class NextRequest {
   /// Route parameters (populated by the framework after route matching).
   Map<String, String> params = {};
 
+  /// Locale resolved by the framework when internationalization is configured.
+  String? locale;
+
   /// Headers to merge into the final response (`ctx.setHeader`).
   final Map<String, String> responseHeaders = {};
 

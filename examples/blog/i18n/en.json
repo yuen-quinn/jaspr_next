@@ -1,0 +1,47 @@
+{
+  "nav": {
+    "home": "jaspr_next",
+    "blog": "Blog",
+    "about": "About",
+    "todos": "Todos",
+    "switchLanguage": "中文"
+  },
+  "home": {
+    "title": "Home · jaspr_next example",
+    "description": "A file-system routed backend framework for Jaspr.",
+    "subtitle": "A Next.js-style backend framework for Dart and Jaspr.",
+    "try": "Try the ",
+    "actionLink": "server action form",
+    "period": "."
+  },
+  "blog": {
+    "title": "Blog",
+    "postsCount": "Blog ({count} posts)",
+    "back": "← Back to blog"
+  },
+  "about": {
+    "title": "About",
+    "body": "This page lives in a route group, so it renders at /about."
+  },
+  "todos": {
+    "title": "Todos",
+    "add": "Add todo",
+    "empty": "Nothing here yet."
+  },
+  "notFound": {
+    "title": "404",
+    "message": "No page at {path}.",
+    "backHome": "Back home"
+  },
+  "postNotFound": {
+    "title": "Post not found",
+    "message": "No article at {path}.",
+    "back": "Back to the blog"
+  },
+  "error": {
+    "title": "Something went wrong",
+    "production": "Please try again later.",
+    "home": "Go home"
+  },
+  "footer": "Built with jaspr_next + Jaspr"
+}

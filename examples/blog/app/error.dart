@@ -2,12 +2,12 @@ import 'package:jaspr_next/server.dart';
 
 final error = ErrorModule(
   (ctx) => div(classes: 'error', [
-    h1([Component.text('Something went wrong')]),
+    h1([Component.text(ctx.t('error.title'))]),
     p([
       Component.text(
-        ctx.isProduction ? 'Please try again later.' : '${ctx.error}',
+        ctx.isProduction ? ctx.t('error.production') : '${ctx.error}',
       ),
     ]),
-    a([Component.text('Go home')], href: '/'),
+    a([Component.text(ctx.t('error.home'))], href: ctx.localizedPath('/')),
   ]),
 );

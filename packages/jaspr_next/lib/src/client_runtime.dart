@@ -36,6 +36,24 @@ const String clientRuntimeJs = r'''
   if (!state.length) return;
 
   var routes = [];
+  var i18n = null;
+  try {
+    var i18nEl = document.getElementById('nj-i18n');
+    if (i18nEl) i18n = JSON.parse(i18nEl.textContent || 'null');
+  } catch (_) { i18n = null; }
+  function stripLocale(path) {
+    if (!i18n || !i18n.locales || !i18n.locales.length) return path;
+    var segs = path.split('/').filter(function (s) { return s.length; });
+    if (!segs.length) return path;
+    var first = segs[0].toLowerCase();
+    for (var i = 0; i < i18n.locales.length; i++) {
+      if (i18n.locales[i].toLowerCase() === first) {
+        var rest = segs.slice(1);
+        return rest.length ? '/' + rest.join('/') : '/';
+      }
+    }
+    return path;
+  }
   try {
     var el = document.getElementById('nj-routes');
     if (el) {
@@ -68,7 +86,7 @@ const String clientRuntimeJs = r'''
   }
   function showLoading(pathname) {
     if (!routes.length) return;
-    var path = pathname;
+    var path = stripLocale(pathname);
     if (path.length > 1 && path.charAt(path.length - 1) === '/') path = path.slice(0, -1);
     var key = null;
     for (var i = 0; i < routes.length; i++) {
@@ -112,6 +130,8 @@ const String clientRuntimeJs = r'''
         if (Object.prototype.hasOwnProperty.call(data.meta, k)) setMeta(k, data.meta[k]);
       }
     }
+    if (typeof data.lang === 'string' && data.lang) document.documentElement.lang = data.lang;
+    if (typeof data.dir === 'string' && data.dir) document.documentElement.dir = data.dir;
   }
 
   var loadingCount = 0;

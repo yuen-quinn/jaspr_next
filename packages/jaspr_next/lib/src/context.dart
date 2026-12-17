@@ -6,12 +6,14 @@ import 'package:jaspr_next_middleware/jaspr_next_middleware.dart';
 import 'package:shelf/shelf.dart';
 
 import 'exceptions.dart';
+import 'i18n.dart';
 
 /// Metadata collected while a page and its layouts run.
 class PageMeta {
   String? title;
   String? description;
   String? lang;
+  String? dir;
   final Map<String, String> meta = {};
   final List<Component> head = [];
 
@@ -30,12 +32,55 @@ class RequestContext extends NextRequest {
     required String path,
     ServiceFactory? services,
     bool debug = false,
+    this.i18nRuntime,
   }) : super(
          request,
          path: path,
          services: services == null ? null : ((req) => services(req as RequestContext)),
          debug: debug,
        );
+
+  /// Internationalization runtime, when `JasprNextConfig.i18n` is configured.
+  final I18nRuntime? i18nRuntime;
+
+  @override
+  String get locale => super.locale ?? i18nRuntime?.config.defaultLocale ?? '';
+
+  @override
+  set locale(String? value) => super.locale = value;
+
+  I18nConfig? get i18n => i18nRuntime?.config;
+  String get defaultLocale => i18nRuntime?.config.defaultLocale ?? '';
+  List<String> get locales => i18nRuntime?.config.locales ?? const [];
+
+  /// Translation lookup for the current locale.
+  Translations get translations =>
+      i18nRuntime?.translationsFor(locale, debug: debug) ??
+      const Translations(locale: '', defaultLocale: '');
+
+  /// Shorthand for `translations.t`.
+  String t(String key, [Map<String, Object?> params = const {}]) =>
+      translations.t(key, params);
+
+  /// Builds a path prefixed for the current (or given) locale.
+  String localizedPath(String path, {String? locale}) {
+    final runtime = i18nRuntime;
+    if (runtime == null) return path;
+    return runtime.localizePath(path, locale ?? this.locale);
+  }
+
+  /// Link that switches the current page to [targetLocale].
+  String localeSwitchUrl(String targetLocale) {
+    final runtime = i18nRuntime;
+    if (runtime == null) return path;
+    final query = uri.hasQuery ? '?${uri.query}' : '';
+    if (runtime.config.localePrefix == LocalePrefix.never) {
+      final next = Uri.encodeQueryComponent('$path$query');
+      return '/_nj/locale/$targetLocale?next=$next';
+    }
+    final canonical = runtime.stripLocaleFromPath(path);
+    return '${runtime.localizePath(canonical, targetLocale)}$query';
+  }
 }
 
 class ApiRequest extends RequestContext {
@@ -45,7 +90,14 @@ class ApiRequest extends RequestContext {
     ServiceFactory? services,
     bool debug = false,
     Uri? url,
-  }) : super(request: request, path: path, services: services, debug: debug) {
+    I18nRuntime? i18nRuntime,
+  }) : super(
+         request: request,
+         path: path,
+         services: services,
+         debug: debug,
+         i18nRuntime: i18nRuntime,
+       ) {
     if (url != null) nextUrl = NextURL.fromUri(url);
   }
 
@@ -92,10 +144,21 @@ class RenderScope extends RequestContext {
   RenderScope(RequestContext base) : this._(base, _RenderState());
 
   RenderScope._(this.base, this._state)
-    : super(request: base.request, path: base.path, debug: base.debug);
+    : super(
+        request: base.request,
+        path: base.path,
+        debug: base.debug,
+        i18nRuntime: base.i18nRuntime,
+      );
 
   final RequestContext base;
   final _RenderState _state;
+
+  @override
+  String get locale => base.locale;
+
+  @override
+  set locale(String? value) => base.locale = value;
 
   PageMeta get meta => _state.meta;
   int get status => _state.status;

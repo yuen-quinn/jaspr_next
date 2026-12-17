@@ -30,6 +30,7 @@ class JasprRenderer {
   Future<RenderedContent> renderDocument({
     String? title,
     String? lang,
+    String? dir,
     Map<String, String> meta = const {},
     List<Component> head = const [],
     required Component body,
@@ -48,7 +49,12 @@ class JasprRenderer {
           ...head,
           if (includeClientRuntime) const script(src: '/_nj/client.js', defer: true),
         ],
-        body: body,
+        body: dir == null
+            ? body
+            : Component.fragment([
+                jaspr.Document.html(attributes: {'dir': dir}),
+                body,
+              ]),
       ),
       request: request,
     );

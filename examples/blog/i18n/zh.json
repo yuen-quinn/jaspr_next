@@ -1,0 +1,47 @@
+{
+  "nav": {
+    "home": "jaspr_next",
+    "blog": "博客",
+    "about": "关于",
+    "todos": "待办",
+    "switchLanguage": "English"
+  },
+  "home": {
+    "title": "首页 · jaspr_next 示例",
+    "description": "一个面向 Jaspr 的文件系统路由后端框架。",
+    "subtitle": "一个面向 Dart 和 Jaspr 的 Next.js 风格后端框架。",
+    "try": "试试",
+    "actionLink": "Server Action 表单",
+    "period": "。"
+  },
+  "blog": {
+    "title": "博客",
+    "postsCount": "博客（{count} 篇文章）",
+    "back": "← 返回博客"
+  },
+  "about": {
+    "title": "关于",
+    "body": "此页面位于路由组中，因此渲染在 /about。"
+  },
+  "todos": {
+    "title": "待办",
+    "add": "添加待办",
+    "empty": "这里还没有内容。"
+  },
+  "notFound": {
+    "title": "404",
+    "message": "找不到页面 {path}。",
+    "backHome": "返回首页"
+  },
+  "postNotFound": {
+    "title": "未找到文章",
+    "message": "找不到文章 {path}。",
+    "back": "返回博客"
+  },
+  "error": {
+    "title": "出错了",
+    "production": "请稍后再试。",
+    "home": "返回首页"
+  },
+  "footer": "由 jaspr_next + Jaspr 构建"
+}

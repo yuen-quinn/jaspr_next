@@ -11,6 +11,7 @@ class PrerenderEntry {
   final String pattern;
   final Duration? revalidate;
   final Set<String> tags;
+  final String? locale;
   DateTime generatedAt;
 
   PrerenderEntry({
@@ -20,6 +21,7 @@ class PrerenderEntry {
     required this.generatedAt,
     this.revalidate,
     this.tags = const {},
+    this.locale,
   });
 
   bool isStale(DateTime now) {
@@ -34,6 +36,7 @@ class PrerenderEntry {
     'revalidateMs': revalidate?.inMilliseconds,
     'tags': tags.toList()..sort(),
     'generatedAt': generatedAt.toUtc().toIso8601String(),
+    if (locale != null) 'locale': locale,
   };
 
   factory PrerenderEntry.fromJson(Map<String, dynamic> json) {
@@ -46,6 +49,7 @@ class PrerenderEntry {
       revalidate: revalidateMs == null ? null : Duration(milliseconds: (revalidateMs as num).toInt()),
       tags: rawTags is List ? {for (final tag in rawTags) '$tag'} : const {},
       generatedAt: DateTime.parse(json['generatedAt'] as String).toUtc(),
+      locale: json['locale'] as String?,
     );
   }
 }

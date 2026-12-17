@@ -1,27 +1,47 @@
 part of 'handler.dart';
 
 extension _RenderOps on _JasprNextServer {
-  Future<RenderedContent?> _renderPrerenderPage(PageRouteDef def, String path) async {
+  Future<RenderedContent?> _renderPrerenderPage(
+    PageRouteDef def,
+    String path, {
+    String? locale,
+  }) async {
+    final i18n = _i18n;
     final requestUri = Uri.parse('http://localhost$path');
+    final split = i18n == null
+        ? (locale: locale, segments: PathPattern.splitPath(path))
+        : i18n.splitLocaleSegments(PathPattern.splitPath(path));
+    final resolvedLocale =
+        locale ??
+        split.locale ??
+        i18n?.detectLocale(
+          cookieLocale: null,
+          acceptLanguage: null,
+        );
+    final canonicalPath = PathPattern.joinPath(split.segments);
     final ctx = ApiRequest(
       Request('GET', requestUri),
-      path: path,
+      path: canonicalPath,
       services: config.services,
       debug: config.debug,
-      url: requestUri,
+      url: requestUri.replace(path: canonicalPath),
+      i18nRuntime: i18n,
     );
+    if (i18n != null && resolvedLocale != null) ctx.locale = resolvedLocale;
     var targetDef = def;
-    var targetSegments = PathPattern.splitPath(path);
+    var targetSegments = split.segments;
+    var targetPath = canonicalPath;
     final middleware = manifest.middleware;
     if (middleware != null && (_middlewareMatchers?.matches(ctx) ?? true)) {
       try {
-        final result = await _runMiddleware(middleware, ctx, path, targetSegments);
+        final result = await _runMiddleware(middleware, ctx, targetPath, targetSegments);
         if (result.plan != null) return null;
-        if (result.path != path) {
+        if (result.path != targetPath) {
           final matched = _matchPageRoute(result.path, result.segments);
           if (matched == null) return null;
           targetDef = matched.def;
           targetSegments = result.segments;
+          targetPath = result.path;
           ctx.params = matched.params;
         } else {
           ctx.params = PathPattern(targetDef.path).match(targetSegments) ?? const {};
@@ -47,7 +67,7 @@ extension _RenderOps on _JasprNextServer {
             .firstOrNull
             ?.page;
         if (page == null) return;
-        final content = await _renderPrerenderPage(page, entry.path);
+        final content = await _renderPrerenderPage(page, entry.path, locale: entry.locale);
         if (content != null) await _prerenderStore!.update(entry, content.body);
       } catch (error, stack) {
         _logError(error, stack);
@@ -63,7 +83,8 @@ extension _RenderOps on _JasprNextServer {
     if (cache == null || !_JasprNextServer._isGetOrHead(ctx.method)) {
       return _guardPage(def, ctx, () => _renderSegmentFor(def, ctx));
     }
-    final key = ctx.uri.hasQuery ? 'page:${ctx.path}?${ctx.uri.query}' : 'page:${ctx.path}';
+    final baseKey = 'page:${ctx.path}?locale=${ctx.locale}';
+    final key = ctx.uri.hasQuery ? '$baseKey&${ctx.uri.query}' : baseKey;
     return _guardPage(def, ctx, () async {
       final content = await cacheStore.getOrCompute<RenderedContent>(
         key,
@@ -218,6 +239,9 @@ extension _RenderOps on _JasprNextServer {
           if (built.scope.meta.description != null)
             'description': built.scope.meta.description,
           'meta': _metaMap(built.scope.meta),
+          'locale': built.scope.locale,
+          'lang': built.scope.meta.lang ?? built.scope.locale,
+          'dir': built.scope.meta.dir ?? _i18n?.directionFor(built.scope.locale),
           'state': [...layoutKeys, pageKey],
         }),
         headers: _jsonHeaders,
@@ -263,7 +287,7 @@ extension _RenderOps on _JasprNextServer {
   }
 
   Future<String> _navAssetsHtml() async {
-    if (_loadingModules.isEmpty) return '';
+    if (_loadingModules.isEmpty && _i18n == null) return '';
     final buffer = StringBuffer();
     for (final entry in _loadingModules.entries) {
       final html = await _loadingHtml(entry.value, entry.key);
@@ -271,11 +295,25 @@ extension _RenderOps on _JasprNextServer {
         buffer.write('<template data-nj-loading="${entry.key}">$html</template>');
       }
     }
-    buffer.write(
-      '<script type="application/json" id="nj-routes">'
-      '${jsonEncode([for (final r in _navRoutes) {'path': r.pattern, 'loading': r.loading}])}'
-      '</script>',
-    );
+    if (_loadingModules.isNotEmpty) {
+      buffer.write(
+        '<script type="application/json" id="nj-routes">'
+        '${jsonEncode([for (final r in _navRoutes) {'path': r.pattern, 'loading': r.loading}])}'
+        '</script>',
+      );
+    }
+    final i18n = _i18n;
+    if (i18n != null) {
+      buffer.write(
+        '<script type="application/json" id="nj-i18n">'
+        '${jsonEncode({
+          'locales': i18n.config.locales,
+          'defaultLocale': i18n.config.defaultLocale,
+          'prefix': i18n.config.localePrefix.name,
+        })}'
+        '</script>',
+      );
+    }
     return buffer.toString();
   }
 
@@ -290,9 +328,12 @@ extension _RenderOps on _JasprNextServer {
       final assets = await _navAssetsHtml();
       if (assets.isNotEmpty) documentBody = Component.fragment([appBody, RawText(assets)]);
     }
+    final lang = scope.meta.lang ?? (scope.locale.isEmpty ? null : scope.locale);
+    final dir = scope.meta.dir ?? (scope.locale.isEmpty ? null : _i18n?.directionFor(scope.locale));
     return _renderer.renderDocument(
       title: scope.meta.title,
-      lang: scope.meta.lang,
+      lang: lang,
+      dir: dir,
       meta: _metaMap(scope.meta),
       head: scope.meta.head,
       body: documentBody,

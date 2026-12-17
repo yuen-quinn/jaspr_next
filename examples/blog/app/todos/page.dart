@@ -1,15 +1,16 @@
-import 'package:blog_example/actions/todos.dart';
-import 'package:blog_example/components/todos_view.dart';
-import 'package:blog_example/data.dart';
 import 'package:jaspr_next/server.dart';
+
+import '../actions/todos.dart';
+import '../components/todos_view.dart';
+import '../data.dart';
 
 final page = PageModule(
   load: (ctx) async {
     ctx.locals['todos'] = await ctx.get<TodoRepo>().all();
-    ctx.meta.title = 'Todos';
+    ctx.meta.title = ctx.t('todos.title');
     return section([
       h1(classes: 'text-3xl font-bold tracking-tight text-slate-900', [
-        Component.text('Todos'),
+        Component.text(ctx.t('todos.title')),
       ]),
       form(
         action: actionUrl(createTodo),
@@ -27,7 +28,7 @@ final page = PageModule(
           button(
             classes:
                 'rounded bg-blue-700 px-3 py-1.5 text-white hover:bg-blue-800',
-            [Component.text('Add todo')],
+            [Component.text(ctx.t('todos.add'))],
           ),
         ],
       ),

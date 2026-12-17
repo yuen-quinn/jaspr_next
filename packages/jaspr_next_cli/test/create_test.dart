@@ -49,16 +49,6 @@ void main() {
           'analysis_options.yaml',
           'jaspr_next.config.dart',
           'bin/server.dart',
-          'lib/main.server.dart',
-          'lib/main.server.options.dart',
-          'lib/main.client.dart',
-          'lib/main.client.options.dart',
-          'lib/app.dart',
-          'lib/pages/home.dart',
-          'lib/pages/about.dart',
-          'lib/components/header.dart',
-          'lib/components/counter.dart',
-          'lib/constants/theme.dart',
           'app/layout.dart',
           'app/page.dart',
           'app/loading.dart',
@@ -72,6 +62,8 @@ void main() {
           'lib/models/note.dart',
           'lib/models/note.g.dart',
           'lib/providers.dart',
+          'i18n/en.json',
+          'i18n/zh.json',
           'web/favicon.ico',
           'web/images/logo.svg',
           'web/styles.tw.css',
@@ -84,6 +76,7 @@ void main() {
           '.env.example',
           '.jaspr_next/routes.g.dart',
           '.jaspr_next/route_paths.g.dart',
+          '.jaspr_next/i18n.g.dart',
         ]) {
           expect(
             File(p.join(target, file)).existsSync(),
@@ -95,18 +88,18 @@ void main() {
         final pubspec = File(p.join(target, 'pubspec.yaml')).readAsStringSync();
         expect(pubspec, contains('name: my_app'));
         expect(pubspec, contains('jaspr: ^0.24.0-beta.3'));
-        expect(pubspec, contains('jaspr_router: ^0.10.0-beta.3'));
         expect(pubspec, contains('jaspr_riverpod: ^0.5.0-beta-1'));
         expect(pubspec, contains('jaspr_next_env'));
         expect(pubspec, contains('jaspr_next_orm'));
         expect(pubspec, contains('jaspr_next_orm_codegen'));
-        expect(pubspec, contains('jaspr_builder: ^0.24.0-beta.3'));
         expect(pubspec, contains('build_runner: ^2.15.1'));
-        expect(pubspec, contains('build_web_compilers: ^4.8.12'));
         expect(pubspec, contains('lints: ^6.0.0'));
         expect(pubspec, contains('sdk: ^3.13.0'));
         expect(pubspec, contains('jaspr:\n  mode: server\n  styles: standalone'));
         expect(pubspec, isNot(contains('jaspr_tailwind')));
+        expect(pubspec, isNot(contains('jaspr_router')));
+        expect(pubspec, isNot(contains('jaspr_builder')));
+        expect(pubspec, isNot(contains('build_web_compilers')));
         expect(pubspec, contains('path:'));
 
         final analysisOptions = File(
@@ -115,11 +108,25 @@ void main() {
         expect(analysisOptions, contains('package:lints/recommended.yaml'));
         expect(analysisOptions, contains('jaspr_lints'));
 
-        final mainServer = File(
-          p.join(target, 'lib', 'main.server.dart'),
-        ).readAsStringSync();
-        expect(mainServer, contains("import 'app.dart';"));
-        expect(mainServer, contains('Jaspr.initializeApp'));
+        for (final removed in const [
+          'lib/main.server.dart',
+          'lib/main.server.options.dart',
+          'lib/main.client.dart',
+          'lib/main.client.options.dart',
+          'lib/app.dart',
+          'lib/pages/home.dart',
+          'lib/pages/about.dart',
+          'lib/components/header.dart',
+          'lib/components/counter.dart',
+          'lib/constants/theme.dart',
+        ]) {
+          expect(
+            File(p.join(target, removed)).existsSync(),
+            isFalse,
+            reason: '$removed should not exist',
+          );
+        }
+
         final adapterServer = File(
           p.join(target, 'bin', 'server.dart'),
         ).readAsStringSync();
@@ -147,7 +154,7 @@ void main() {
         ).readAsStringSync();
         expect(home, contains('package:my_app/providers.dart'));
         expect(home, contains('context.watch(greetingProvider)'));
-        expect(home, contains('href: RoutePaths.about'));
+        expect(home, contains('ctx.localizedPath(RoutePaths.about)'));
 
         final middleware = File(
           p.join(target, 'app', 'middleware.dart'),
@@ -181,6 +188,13 @@ void main() {
         ).readAsStringSync();
         expect(config, contains("env('PORT'"));
         expect(config, contains("env('JASPR_NEXT_DEBUG'"));
+        expect(config, contains('I18nConfig'));
+        expect(config, contains('i18nMessages'));
+        final i18nGenerated = File(
+          p.join(target, '.jaspr_next', 'i18n.g.dart'),
+        ).readAsStringSync();
+        expect(i18nGenerated, contains("'en':"));
+        expect(i18nGenerated, contains("'nav.about': '关于'"));
         final model = File(
           p.join(target, 'lib', 'models', 'note.dart'),
         ).readAsStringSync();

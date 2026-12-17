@@ -77,16 +77,6 @@ Future<CreateResult> createProject({
     'analysis_options.yaml': _analysisOptionsTemplate,
     'jaspr_next.config.dart': _configTemplate,
     'bin/server.dart': _serverTemplate(packageName),
-    'lib/main.server.dart': _mainServerTemplate(packageName),
-    'lib/main.server.options.dart': _mainServerOptionsTemplate,
-    'lib/main.client.dart': _mainClientTemplate,
-    'lib/main.client.options.dart': _mainClientOptionsTemplate,
-    'lib/app.dart': _appTemplate,
-    'lib/pages/home.dart': _homeComponentTemplate,
-    'lib/pages/about.dart': _aboutComponentTemplate,
-    'lib/components/header.dart': _headerComponentTemplate,
-    'lib/components/counter.dart': _counterComponentTemplate,
-    'lib/constants/theme.dart': _themeTemplate,
     'app/layout.dart': _layoutTemplate,
     'app/page.dart': _homePageTemplate(packageName),
     'app/loading.dart': _loadingTemplate,
@@ -100,6 +90,8 @@ Future<CreateResult> createProject({
     'lib/models/note.dart': _noteModelTemplate,
     'lib/models/note.g.dart': _noteGeneratedTemplate,
     'lib/providers.dart': _providersTemplate,
+    'i18n/en.json': _i18nEnTemplate,
+    'i18n/zh.json': _i18nZhTemplate,
     'web/images/logo.svg': scaffoldLogoSvg,
     'web/styles.tw.css': _twInputTemplate,
     'tailwind.config.js': _tailwindConfigTemplate,
@@ -160,7 +152,6 @@ $jasprNext
 $jasprNextEnv
 $jasprNextOrm
   jaspr: ^0.24.0-beta.3
-  jaspr_router: ^0.10.0-beta.3
   jaspr_riverpod: ^0.5.0-beta-1
 
 dev_dependencies:
@@ -168,8 +159,6 @@ $jasprNextCli
 $jasprNextTest
 $jasprNextOrmCodegen
   build_runner: ^2.15.1
-  build_web_compilers: ^4.8.12
-  jaspr_builder: ^0.24.0-beta.3
   lints: ^6.0.0
   test: ^1.25.0
 
@@ -223,486 +212,10 @@ formatter:
 # https://dart.dev/guides/language/analysis-options
 ''';
 
-String _mainServerTemplate(String packageName) => '''
-/// The entrypoint for the **server** environment.
-///
-/// The [main] method will only be executed on the server during pre-rendering.
-/// To run code on the client, check the `main.client.dart` file.
-library;
-
-import 'package:jaspr/dom.dart';
-// Server-specific Jaspr import.
-import 'package:jaspr/server.dart';
-
-// Imports the [App] component.
-import 'app.dart';
-
-// This file is generated automatically by Jaspr, do not remove or edit.
-import 'main.server.options.dart';
-
-void main() {
-  // Initializes the server environment with the generated default options.
-  Jaspr.initializeApp(
-    options: defaultServerOptions,
-  );
-
-  // Starts the app.
-  //
-  // [Document] renders the root document structure (<html>, <head> and <body>)
-  // with the provided parameters and components.
-  runApp(Document(
-    title: '$packageName',
-    styles: [
-      // Special import rule to include to another css file.
-      css.import('https://fonts.googleapis.com/css?family=Roboto'),
-      // Each style rule takes a valid css selector and a set of styles.
-      // Styles are defined using type-safe css bindings and can be freely chained and nested.
-      css('html, body').styles(
-        width: 100.percent,
-        minHeight: 100.vh,
-        padding: .zero,
-        margin: .zero,
-        fontFamily: const .list([FontFamily('Roboto'), FontFamilies.sansSerif]),
-      ),
-      css('h1').styles(
-        margin: .unset,
-        fontSize: 4.rem,
-      ),
-    ],
-    body: App(),
-  ));
-}
-''';
-
-const _mainServerOptionsTemplate = r'''
-// dart format off
-// ignore_for_file: type=lint
-
-// GENERATED FILE, DO NOT MODIFY
-// Generated with jaspr_builder
-
-import 'package:jaspr/server.dart';
-
-/// Default [ServerOptions] for use with your Jaspr project.
-///
-/// Use this to initialize Jaspr **before** calling [runApp].
-///
-/// Example:
-/// ```dart
-/// import 'main.server.options.dart';
-///
-/// void main() {
-///   Jaspr.initializeApp(
-///     options: defaultServerOptions,
-///   );
-///
-///   runApp(...);
-/// }
-/// ```
-ServerOptions get defaultServerOptions => ServerOptions();
-''';
-
-const _mainClientTemplate = r'''
-/// The entrypoint for the **client** environment.
-///
-/// The [main] method will only be executed on the client when loading the page.
-/// To run code on the server during pre-rendering, check the `main.server.dart` file.
-library;
-
-// Client-specific Jaspr import.
-import 'package:jaspr/client.dart';
-
-// This file is generated automatically by Jaspr, do not remove or edit.
-import 'main.client.options.dart';
-
-void main() {
-  // Initializes the client environment with the generated default options.
-  Jaspr.initializeApp(
-    options: defaultClientOptions,
-  );
-
-  // Starts the app.
-  //
-  // [ClientApp] automatically loads and renders all components annotated with @client.
-  //
-  // You can wrap this with additional [InheritedComponent]s to share state across multiple
-  // @client components if needed.
-  runApp(
-    const ClientApp(),
-  );
-}
-''';
-
-const _mainClientOptionsTemplate = r'''
-// dart format off
-// ignore_for_file: type=lint
-
-// GENERATED FILE, DO NOT MODIFY
-// Generated with jaspr_builder
-
-import 'package:jaspr/client.dart';
-
-/// Default [ClientOptions] for use with your Jaspr project.
-///
-/// Use this to initialize Jaspr **before** calling [runApp].
-///
-/// Example:
-/// ```dart
-/// import 'main.client.options.dart';
-///
-/// void main() {
-///   Jaspr.initializeApp(
-///     options: defaultClientOptions,
-///   );
-///
-///   runApp(...);
-/// }
-/// ```
-ClientOptions get defaultClientOptions => ClientOptions(clients: _$clients);
-
-// A top-level function, so hot reload picks up added or removed clients.
-Map<String, ClientLoader> _$clients() => {};
-''';
-
-const _appTemplate = r'''
-import 'package:jaspr/dom.dart';
-import 'package:jaspr/jaspr.dart';
-import 'package:jaspr_router/jaspr_router.dart';
-
-import 'components/header.dart';
-import 'pages/about.dart';
-import 'pages/home.dart';
-
-// The main component of your application.
-//
-// By using multi-page routing, this component will only be built on the server during pre-rendering and
-// **not** executed on the client. Instead only the nested [Home] and [About] components will be mounted on the client.
-class App extends StatelessComponent {
-  const App({super.key});
-
-  @override
-  Component build(BuildContext context) {
-    // This method is rerun every time the component is rebuilt.
-
-    // Renders a <div class="main"> html element with children.
-    return div(classes: 'main', [
-      const Header(),
-      Router(routes: [
-        Route(path: '/', title: 'Home', builder: (context, state) => const Home()),
-        Route(path: '/about', title: 'About', builder: (context, state) => const About()),
-      ]),
-    ]);
-  }
-
-  // Defines the CSS styles for this component.
-  //
-  // By using the @css annotation, these will be rendered automatically to CSS and included in your page.
-  // Must be a variable or getter of type [List<StyleRule>].
-  @css
-  static List<StyleRule> get styles => [
-    css('.main', [
-      // The '&' refers to the parent selector of a nested style rules.
-      css('&').styles(
-        display: .flex,
-        height: 100.vh,
-        flexDirection: .column,
-        flexWrap: .wrap,
-      ),
-      css('section').styles(
-        display: .flex,
-        flexDirection: .column,
-        justifyContent: .center,
-        alignItems: .center,
-        flex: Flex(grow: 1),
-      ),
-    ]),
-  ];
-}
-''';
-
-const _homeComponentTemplate = r'''
-import 'package:jaspr/dom.dart';
-import 'package:jaspr/jaspr.dart';
-
-import '../components/counter.dart';
-
-// By using the @client annotation this component will be automatically compiled to javascript and mounted
-// on the client. Therefore:
-// - this file and any imported file must be compilable for both server and client environments.
-// - this component and any child components will be built once on the server during pre-rendering and then
-//   again on the client during normal rendering.
-@client
-class Home extends StatefulComponent {
-  const Home({super.key});
-
-  @override
-  State<Home> createState() => HomeState();
-}
-
-class HomeState extends State<Home> {
-  @override
-  void initState() {
-    super.initState();
-    // Run code depending on the rendering environment.
-    if (kIsWeb) {
-      print("Hello client");
-      // When using @client components there is no default `main()` function on the client where you would normally
-      // run any client-side initialization logic. Instead you can put it here, considering this component is only
-      // mounted once at the root of your client-side component tree.
-    } else {
-      print("Hello server");
-    }
-  }
-
-  @override
-  Component build(BuildContext context) {
-    return section([
-      img(src: 'images/logo.svg', width: 80),
-      h1([.text('Welcome')]),
-      p([.text('You successfully create a new Jaspr site.')]),
-      div(styles: Styles(height: 100.px), []),
-      const Counter(),
-    ]);
-  }
-}
-''';
-
-const _aboutComponentTemplate = r'''
-import 'package:jaspr/dom.dart';
-import 'package:jaspr/jaspr.dart';
-
-// By using the @client annotation this component will be automatically compiled to javascript and mounted
-// on the client. Therefore:
-// - this file and any imported file must be compilable for both server and client environments.
-// - this component and any child components will be built once on the server during pre-rendering and then
-//   again on the client during normal rendering.
-@client
-class About extends StatelessComponent {
-  const About({super.key});
-
-  @override
-  Component build(BuildContext context) {
-    return const section([
-      ol([
-        li([
-          h3([.text('Documentation')]),
-          .text('Jaspr\'s '),
-          a(href: 'https://docs.jaspr.site', [.text('official documentation')]),
-          .text(' provides you with all information you need to get started.'),
-        ]),
-        li([
-          h3([.text('Community')]),
-          .text('Got stuck? Ask your question on the official '),
-          a(href: 'https://discord.gg/XGXrGEk4c6', [.text('Discord server')]),
-          .text(' for the Jaspr community.'),
-        ]),
-        li([
-          h3([.text('Ecosystem')]),
-          .text(
-              'Get official packages and integrations for your project like jaspr_router, jaspr_tailwind or jaspr_riverpod. Find packages built for Jaspr on pub.dev using the '),
-          a(href: 'https://pub.dev/packages?q=topic%3Ajaspr', [.text('#jaspr')]),
-          .text(' topic, or publish your own.'),
-        ]),
-        li([
-          h3([.text('Support Jaspr')]),
-          .text('If you like Jaspr, consider starring us on '),
-          a(href: 'https://github.com/schultek/jaspr', [.text('Github')]),
-          .text(' and tell your friends.'),
-        ]),
-      ]),
-    ]);
-  }
-
-  @css
-  static List<StyleRule> get styles => [
-    css('ol').styles(maxWidth: 500.px),
-  ];
-}
-''';
-
-const _headerComponentTemplate = r'''
-import 'package:jaspr/dom.dart';
-import 'package:jaspr/jaspr.dart';
-import 'package:jaspr_router/jaspr_router.dart';
-
-import '../constants/theme.dart';
-
-class Header extends StatelessComponent {
-  const Header({super.key});
-
-  @override
-  Component build(BuildContext context) {
-    var activePath = context.url;
-
-    return header([
-      nav([
-        for (var route in [
-          (label: 'Home', path: '/'),
-          (label: 'About', path: '/about'),
-        ])
-          div(classes: activePath == route.path ? 'active' : null, [
-            Link(to: route.path, child: .text(route.label)),
-          ]),
-      ]),
-    ]);
-  }
-
-  @css
-  static List<StyleRule> get styles => [
-    css('header', [
-      css('&').styles(
-        display: .flex,
-        padding: .all(1.em),
-        justifyContent: .center,
-      ),
-      css('nav', [
-        css('&').styles(
-          display: .flex,
-          height: 3.em,
-          radius: .all(.circular(10.px)),
-          overflow: .clip,
-          justifyContent: .spaceBetween,
-          backgroundColor: primaryColor,
-        ),
-        css('a', [
-          css('&').styles(
-            display: .flex,
-            height: 100.percent,
-            padding: .symmetric(horizontal: 2.em),
-            alignItems: .center,
-            color: Colors.white,
-            fontWeight: .w700,
-            textDecoration: TextDecoration(line: .none),
-          ),
-          css('&:hover').styles(
-            backgroundColor: const Color('#0005'),
-          ),
-        ]),
-        css('div.active', [
-          css('&').styles(position: .relative()),
-          css('&::before').styles(
-            content: '',
-            display: .block,
-            position: .absolute(bottom: 0.5.em, left: 20.px, right: 20.px),
-            height: 2.px,
-            radius: .circular(1.px),
-            backgroundColor: Colors.white,
-          ),
-        ]),
-      ]),
-    ]),
-  ];
-}
-''';
-
-const _counterComponentTemplate = r'''
-import 'package:jaspr/dom.dart';
-import 'package:jaspr/jaspr.dart';
-
-import '../constants/theme.dart';
-
-class Counter extends StatefulComponent {
-  const Counter({super.key});
-
-  @override
-  State<Counter> createState() => CounterState();
-}
-
-class CounterState extends State<Counter> {
-  int count = 0;
-
-  @override
-  Component build(BuildContext context) {
-    return div([
-      div(classes: 'counter', [
-        button(
-          onClick: () {
-            setState(() => count--);
-          },
-          [.text('-')],
-        ),
-        span([.text('$count')]),
-        button(
-          onClick: () {
-            setState(() => count++);
-          },
-          [.text('+')],
-        ),
-      ]),
-    ]);
-  }
-
-  @css
-  static List<StyleRule> get styles => [
-    css('.counter', [
-      css('&').styles(
-        display: .flex,
-        padding: .symmetric(vertical: 10.px),
-        border: .symmetric(vertical: .solid(color: primaryColor, width: 2.px)),
-        alignItems: .center,
-      ),
-      css('button', [
-        css('&').styles(
-          display: .flex,
-          width: 2.em,
-          height: 2.em,
-          border: .unset,
-          radius: .all(.circular(2.em)),
-          cursor: .pointer,
-          justifyContent: .center,
-          alignItems: .center,
-          fontSize: 2.rem,
-          backgroundColor: Colors.transparent,
-        ),
-        css('&:hover').styles(
-          backgroundColor: const Color('#0001'),
-        ),
-      ]),
-      css('span').styles(
-        minWidth: 2.5.em,
-        padding: .symmetric(horizontal: 2.rem),
-        boxSizing: .borderBox,
-        color: primaryColor,
-        textAlign: .center,
-        fontSize: 4.rem,
-      ),
-    ]),
-  ];
-}
-''';
-
-const _themeTemplate = r'''
-import 'package:jaspr/dom.dart';
-
-// As your CSS styles are defined using just Dart, you can simply
-// use global variables or methods for common things like colors.
-const primaryColor = Color('#01589B');
-
-// Defines the global CSS styles for this project.
-//
-// By using the @css annotation, these will be rendered automatically to CSS and included in your page.
-@css
-List<StyleRule> get styles => [
-  // Special import rule to include to another css file.
-  css.import('https://fonts.googleapis.com/css?family=Roboto'),
-  // Each style rule takes a valid css selector and a set of styles.
-  // Styles are defined using type-safe css bindings and can be freely chained and nested.
-  css('html, body').styles(
-    width: 100.percent,
-    minHeight: 100.vh,
-    padding: .zero,
-    margin: .zero,
-    fontFamily: const .list([FontFamily('Roboto'), FontFamilies.sansSerif]),
-  ),
-  css('h1').styles(
-    margin: .unset,
-    fontSize: 4.rem,
-  ),
-];
-''';
-
 const _configTemplate = r'''
 import 'package:jaspr_next/server.dart';
+
+import '.jaspr_next/i18n.g.dart';
 
 JasprNextConfig buildConfig({String prerenderDir = 'static'}) => JasprNextConfig(
       appDir: 'app',
@@ -710,6 +223,11 @@ JasprNextConfig buildConfig({String prerenderDir = 'static'}) => JasprNextConfig
       debug: env('JASPR_NEXT_DEBUG', defaultValue: 'true') != 'false',
       webDir: 'web',
       prerenderDir: prerenderDir,
+      i18n: I18nConfig(
+        locales: i18nLocales,
+        defaultLocale: 'en',
+        messages: i18nMessages,
+      ),
     );
 
 final config = buildConfig();
@@ -761,15 +279,20 @@ final layout = LayoutModule(
     div(classes: 'min-h-screen bg-slate-50 text-slate-800', [
       header(classes: 'border-b border-slate-200 bg-white', [
         nav(classes: 'mx-auto flex max-w-3xl items-center gap-4 px-5 py-4', [
-          a(classes: 'font-semibold text-slate-900 hover:text-blue-700', href: RoutePaths.home, [
+          a(classes: 'font-semibold text-slate-900 hover:text-blue-700', href: ctx.localizedPath(RoutePaths.home), [
             Component.text('jaspr_next'),
           ]),
-          a(classes: 'text-sm text-blue-700 hover:underline', href: RoutePaths.about, [Component.text('About')]),
+          a(classes: 'text-sm text-blue-700 hover:underline', href: ctx.localizedPath(RoutePaths.about), [
+            Component.text(ctx.t('nav.about')),
+          ]),
+          a(classes: 'text-sm text-blue-700 hover:underline', href: ctx.localeSwitchUrl(ctx.locale == 'en' ? 'zh' : 'en'), [
+            Component.text(ctx.locale == 'en' ? '中文' : 'English'),
+          ]),
         ]),
       ]),
       main_(classes: 'mx-auto max-w-3xl px-5 py-8', [child]),
       footer(classes: 'mx-auto max-w-3xl px-5 pb-10 text-sm text-slate-500', [
-        p([Component.text('Built with jaspr_next + Jaspr')]),
+        p([Component.text(ctx.t('footer'))]),
       ]),
     ]),
   ]),
@@ -795,13 +318,15 @@ class HomeGreeting extends StatelessComponent {
 
 final page = PageModule(
   load: (ctx) async {
-    ctx.meta.title = 'Home';
-    ctx.meta.description = 'A jaspr_next application.';
+    ctx.meta.title = ctx.t('home.title');
+    ctx.meta.description = ctx.t('home.description');
     return section([
       h1(classes: 'text-3xl font-bold tracking-tight text-slate-900', [Component.text('__PKG__')]),
       const HomeGreeting(),
       p(classes: 'mt-6 text-sm', [
-        a(classes: 'text-blue-700 hover:underline', href: RoutePaths.about, [Component.text('About')]),
+        a(classes: 'text-blue-700 hover:underline', href: ctx.localizedPath(RoutePaths.about), [
+          Component.text(ctx.t('nav.about')),
+        ]),
         Component.text(' · '),
         a(classes: 'text-blue-700 hover:underline', href: '/api/hello', [Component.text('API')]),
       ]),
@@ -849,10 +374,10 @@ import 'package:jaspr_next/server.dart';
 final page = PageModule(
   prerender: const PrerenderConfig(tags: {'about'}),
   load: (ctx) async {
-    ctx.meta.title = 'About';
+    ctx.meta.title = ctx.t('about.title');
     return div([
-      h1(classes: 'text-3xl font-bold tracking-tight text-slate-900', [Component.text('About')]),
-      p(classes: 'mt-3 text-slate-600', [Component.text('This page is prerendered at build time.')]),
+      h1(classes: 'text-3xl font-bold tracking-tight text-slate-900', [Component.text(ctx.t('about.title'))]),
+      p(classes: 'mt-3 text-slate-600', [Component.text(ctx.t('about.body'))]),
     ]);
   },
 );
@@ -1097,6 +622,60 @@ extension NoteOrmJson on Note {
 ''';
 
 
+const _i18nEnTemplate = r'''
+{
+  "nav": {
+    "home": "Home",
+    "about": "About"
+  },
+  "home": {
+    "title": "Home",
+    "description": "A jaspr_next application.",
+    "greeting": "Hello from {path}"
+  },
+  "about": {
+    "title": "About",
+    "body": "This page is prerendered at build time."
+  },
+  "notFound": {
+    "title": "404",
+    "message": "No page at {path}."
+  },
+  "error": {
+    "title": "Something went wrong",
+    "production": "Please try again later."
+  },
+  "footer": "Built with jaspr_next + Jaspr"
+}
+''';
+
+const _i18nZhTemplate = r'''
+{
+  "nav": {
+    "home": "首页",
+    "about": "关于"
+  },
+  "home": {
+    "title": "首页",
+    "description": "一个 jaspr_next 应用。",
+    "greeting": "你好，当前路径 {path}"
+  },
+  "about": {
+    "title": "关于",
+    "body": "此页面在构建时预渲染。"
+  },
+  "notFound": {
+    "title": "404",
+    "message": "找不到页面 {path}。"
+  },
+  "error": {
+    "title": "出错了",
+    "production": "请稍后再试。"
+  },
+  "footer": "由 jaspr_next + Jaspr 构建"
+}
+''';
+
 const _providersTemplate = r'''
 import 'package:jaspr_next/server.dart';
 
@@ -1104,7 +683,7 @@ import 'package:jaspr_next/server.dart';
 /// which jaspr_next overrides for every render.
 final greetingProvider = Provider<String>((ref) {
   final ctx = ref.watch(requestContextProvider);
-  return 'Hello from ${ctx.path}';
+  return ctx.t('home.greeting', {'path': ctx.path});
 });
 ''';
 
@@ -1152,6 +731,13 @@ void main() {
     expect(response.bodyText, contains('prerendered at build time'));
   });
 
+  test('localized page renders', () async {
+    final response = await app.get('/zh/about');
+    expect(response.statusCode, 200);
+    expect(response.bodyText, contains('此页面在构建时预渲染'));
+    expect(response.bodyText, contains('<html lang="zh"'));
+  });
+
   test('api route returns json', () async {
     final response = await app.get('/api/hello');
     expect(response.statusCode, 200);
@@ -1177,7 +763,7 @@ String _readmeTemplate(String packageName) =>
     '''
 # $packageName
 
-A [jaspr_next](https://pub.dev/packages/jaspr_next) application with PostgreSQL ORM, middleware, Riverpod and Tailwind defaults, scaffolded from the standard Jaspr project layout.
+A [jaspr_next](https://pub.dev/packages/jaspr_next) application with PostgreSQL ORM, middleware, Riverpod and Tailwind defaults.
 
 > Requires Dart 3.13+ (`jaspr 0.24.0-beta.3`).
 > The database features require PostgreSQL (`DATABASE_URL`).
@@ -1201,7 +787,7 @@ docker build -t $packageName .
 docker run -p 8080:8080 -e DATABASE_URL=postgresql://postgres:postgres@host:5432/postgres?sslmode=disable -e NJ_ORM_NODE_ID=1 $packageName
 ```
 
-`bin/server.dart` is the jaspr_next backend adapter entrypoint (`jaspr_next dev/build/start`); `lib/main.server.dart` is the standard Jaspr entrypoint for `jaspr serve`; `lib/db.dart` is also the database CLI entry (`jaspr_next db ...`).
+`bin/server.dart` is the jaspr_next backend adapter entrypoint (`jaspr_next dev/build/start`); `lib/db.dart` is the database CLI entry (`jaspr_next db ...`).
 
 ## Files
 
@@ -1211,7 +797,7 @@ docker run -p 8080:8080 -e DATABASE_URL=postgresql://postgres:postgres@host:5432
 - `lib/db.dart` — `Orm` configuration (`DATABASE_URL` via `jaspr_next_env`), cache tags and database CLI entry (`jaspr_next db generate|migrate|rollback|status|reset`)
 - `lib/models/note.dart` — `@Table` entity + generated `note.g.dart`
 - `lib/providers.dart` — Riverpod providers; use `requestContextProvider` for request data
-- `lib/main.server.dart`, `lib/main.client.dart`, `lib/app.dart`, `lib/pages/`, `lib/components/` — standard Jaspr app
+- `i18n/en.json`, `i18n/zh.json` — translation catalogs embedded by `jaspr_next codegen` into `.jaspr_next/i18n.g.dart`
 - `bin/server.dart` — jaspr_next server adapter entrypoint
 - `analysis_options.yaml` — lints from `package:lints` + `jaspr_lints`
 - `jaspr_next.config.dart` — framework config (`PORT`, `JASPR_NEXT_DEBUG`)

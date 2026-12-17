@@ -1,5 +1,6 @@
-import 'package:blog_example/data.dart';
 import 'package:jaspr_next/server.dart';
+
+import '../data.dart';
 
 @serverAction
 final createTodo = ServerAction('createTodo', (ctx, args) async {

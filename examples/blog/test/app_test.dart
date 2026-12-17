@@ -1,9 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:blog_example/actions/todos.dart' as actions;
-import 'package:blog_example/data.dart';
-import 'package:blog_example/db.dart';
 import 'package:jaspr_next/server.dart';
 import 'package:jaspr_next_orm/jaspr_next.dart';
 import 'package:jaspr_next_test/jaspr_next_test.dart';
@@ -11,7 +8,9 @@ import 'package:test/test.dart';
 
 import '../.jaspr_next/route_paths.g.dart';
 import '../.jaspr_next/routes.g.dart';
-
+import '../app/actions/todos.dart' as actions;
+import '../app/data.dart';
+import '../app/db.dart';
 import '../jaspr_next.config.dart';
 
 void main() {
@@ -383,10 +382,12 @@ void main() {
         outputDir: dir.path,
         wrap: orm.wrap,
       );
-      expect(count, 3);
+      expect(count, 6);
       expect(File('${dir.path}/about.html').existsSync(), isTrue);
       expect(File('${dir.path}/blog/hello.html').existsSync(), isTrue);
       expect(File('${dir.path}/blog/actions.html').existsSync(), isTrue);
+      expect(File('${dir.path}/zh/about.html').existsSync(), isTrue);
+      expect(File('${dir.path}/zh/blog/hello.html').existsSync(), isTrue);
       expect(
         File('${dir.path}/about.html').readAsStringSync(),
         contains('route group'),
@@ -395,11 +396,14 @@ void main() {
           jsonDecode(File('${dir.path}/_manifest.json').readAsStringSync())
               as Map<String, dynamic>;
       final entries = manifest['entries'] as List;
-      expect(entries.length, 3);
+      expect(entries.length, 6);
       expect(entries.map((e) => (e as Map)['path']).toSet(), {
         '/about',
         '/blog/hello',
         '/blog/actions',
+        '/zh/about',
+        '/zh/blog/hello',
+        '/zh/blog/actions',
       });
       expect(
         entries.firstWhere(
@@ -768,6 +772,51 @@ void main() {
         headers: {'content-type': 'application/x-www-form-urlencoded'},
       );
       expect(response.statusCode, 404);
+    });
+  });
+
+  group('i18n', () {
+    test('serves localized pages and sets html lang', () async {
+      final en = await app.get('/about');
+      expect(en.statusCode, 200);
+      expect(en.bodyText, contains('<html lang="en"'));
+      expect(en.bodyText, contains('route group'));
+
+      final zh = await app.get('/zh/about');
+      expect(zh.statusCode, 200);
+      expect(zh.bodyText, contains('<html lang="zh"'));
+      expect(zh.bodyText, contains('路由组'));
+      expect(zh.cookies['NJ_LOCALE'], 'zh');
+    });
+
+    test('redirects default locale prefix and detects Accept-Language', () async {
+      final prefixed = await app.get('/en/about');
+      expect(prefixed.statusCode, 308);
+      expect(prefixed.header('location'), '/about');
+
+      final detected = await app.get(
+        '/about',
+        headers: {'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8'},
+      );
+      expect(detected.statusCode, 308);
+      expect(detected.header('location'), '/zh/about');
+    });
+
+    test('localized soft navigation returns a fragment with lang', () async {
+      final response = await app.get(
+        '/zh/about',
+        headers: {
+          'x-jasprnext-nav': '1',
+          'x-jasprnext-segments': Uri.encodeComponent(
+            jsonEncode(['layout:', 'page:(marketing)/about']),
+          ),
+        },
+      );
+      expect(response.statusCode, 200);
+      final data = response.json() as Map<String, dynamic>;
+      expect(data['locale'], 'zh');
+      expect(data['lang'], 'zh');
+      expect(data['html'], contains('路由组'));
     });
   });
 }

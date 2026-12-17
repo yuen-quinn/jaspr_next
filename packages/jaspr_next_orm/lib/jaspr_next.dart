@@ -82,6 +82,7 @@ extension OrmJasprNext on Orm {
     services: (ctx) => {...services(ctx), ...?config.services?.call(ctx)},
     riverpodOverrides: config.riverpodOverrides,
     errorMapper: (error) => config.errorMapper?.call(error) ?? mapOrmErrorToHttp(error),
+    i18n: config.i18n,
   );
 
   /// Wraps a shelf handler so every request runs inside an [OrmSession] Zone.

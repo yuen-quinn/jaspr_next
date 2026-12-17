@@ -1,5 +1,6 @@
 import 'context.dart';
 import 'exceptions.dart';
+import 'i18n.dart';
 import 'provider_bridge.dart';
 
 /// Maps an application error to an HTTP response status/message.
@@ -53,6 +54,10 @@ class JasprNextConfig {
   /// Optional mapper for errors thrown by pages, API routes, actions and middleware.
   final ErrorMapper? errorMapper;
 
+  /// Internationalization configuration. When `null`, locale routing and
+  /// translation lookups are disabled.
+  final I18nConfig? i18n;
+
   const JasprNextConfig({
     this.appDir = 'app',
     this.port = 8080,
@@ -67,5 +72,6 @@ class JasprNextConfig {
     this.services,
     this.riverpodOverrides,
     this.errorMapper,
+    this.i18n,
   });
 }

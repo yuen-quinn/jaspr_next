@@ -15,24 +15,29 @@ final layout = LayoutModule(
           [
             a(
               classes: 'font-semibold text-slate-900 hover:text-blue-700',
-              href: RoutePaths.home,
-              [Component.text('jaspr_next')],
+              href: ctx.localizedPath(RoutePaths.home),
+              [Component.text(ctx.t('nav.home'))],
             ),
             div(classes: 'flex items-center gap-4 text-sm', [
               a(
                 classes: 'text-blue-700 hover:underline',
-                href: RoutePaths.blog,
-                [Component.text('Blog')],
+                href: ctx.localizedPath(RoutePaths.blog),
+                [Component.text(ctx.t('nav.blog'))],
               ),
               a(
                 classes: 'text-blue-700 hover:underline',
-                href: RoutePaths.about,
-                [Component.text('About')],
+                href: ctx.localizedPath(RoutePaths.about),
+                [Component.text(ctx.t('nav.about'))],
               ),
               a(
                 classes: 'text-blue-700 hover:underline',
-                href: RoutePaths.todos,
-                [Component.text('Todos')],
+                href: ctx.localizedPath(RoutePaths.todos),
+                [Component.text(ctx.t('nav.todos'))],
+              ),
+              a(
+                classes: 'text-blue-700 hover:underline',
+                href: ctx.localeSwitchUrl(ctx.locale == 'en' ? 'zh' : 'en'),
+                [Component.text(ctx.t('nav.switchLanguage'))],
               ),
             ]),
           ],
@@ -40,7 +45,7 @@ final layout = LayoutModule(
       ]),
       main_(classes: 'mx-auto max-w-3xl px-5 py-8', [child]),
       footer(classes: 'mx-auto max-w-3xl px-5 pb-10 text-sm text-slate-500', [
-        p([Component.text('Built with jaspr_next + Jaspr')]),
+        p([Component.text(ctx.t('footer'))]),
       ]),
     ]),
   ]),

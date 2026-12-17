@@ -17,6 +17,7 @@ import 'client_runtime.dart';
 import 'config.dart';
 import 'context.dart';
 import 'exceptions.dart';
+import 'i18n.dart';
 import 'manifest.dart';
 import 'pattern.dart';
 import 'prerender.dart';
@@ -101,6 +102,7 @@ class _JasprNextServer {
   final List<_CompiledRule<RewriteRule>> _rewrites;
   final List<_CompiledRule<HeaderRule>> _headers;
   final MiddlewareMatcherSet? _middlewareMatchers;
+  final I18nRuntime? _i18n;
 
   PrerenderStore? _prerenderStore;
   final Set<String> _regenerating = {};
@@ -123,6 +125,7 @@ class _JasprNextServer {
        _redirects = [for (final r in config.redirects) _CompiledRule(r, r.from)],
        _rewrites = [for (final r in config.rewrites) _CompiledRule(r, r.from)],
        _headers = [for (final r in config.headers) _CompiledRule(r, r.source)],
+       _i18n = config.i18n == null ? null : I18nRuntime(config.i18n!),
        _middlewareMatchers = manifest.middleware == null
            ? null
            : MiddlewareMatcherSet.fromModule(manifest.middleware!) {
@@ -186,7 +189,8 @@ class _JasprNextServer {
     try {
       final method = request.method.toUpperCase();
       final segments = _segmentsOf(request.url);
-      final configHeaders = _matchConfigHeaders(segments);
+      final configSegments = _i18n?.splitLocaleSegments(segments).segments ?? segments;
+      final configHeaders = _matchConfigHeaders(configSegments);
       final response = _materialize(await _buildPlan(request, method, segments), configHeaders);
       if (method != 'HEAD') return response;
       final length = response.headers['content-length'];
@@ -220,10 +224,12 @@ class _JasprNextServer {
 
   static bool _isGetOrHead(String method) => method == 'GET' || method == 'HEAD';
 
-  // Planning pipeline: normalize -> rules -> middleware -> static -> dispatch.
+  // Planning pipeline: normalize -> locale -> rules -> middleware -> prerender
+  // -> static -> /_nj -> dispatch.
   Future<ResponsePlan> _buildPlan(Request request, String method, List<String> segments) async {
     final originalSegments = segments;
-    var path = PathPattern.joinPath(segments);
+    final originalPath = PathPattern.joinPath(originalSegments);
+    var path = originalPath;
     final rawPath = request.url.path;
     final trailing = rawPath.length > 1 && rawPath.endsWith('/');
     if (path != '/') {
@@ -232,10 +238,46 @@ class _JasprNextServer {
         return RedirectPlan(308, _withQuery(request, '$path/'), null);
       }
     }
+
+    final i18n = _i18n;
+    String? explicitLocale;
+    var hadLocalePrefix = false;
+    String? detectedLocale;
+    if (i18n != null) {
+      final split = i18n.splitLocaleSegments(segments);
+      explicitLocale = split.locale;
+      hadLocalePrefix = explicitLocale != null;
+      segments = split.segments;
+      final cookieLocale = _cookieValue(request, i18n.config.cookieName);
+      String? refererLocale;
+      if (segments.isNotEmpty && segments.first == '_nj') {
+        final referer = request.headers['referer'];
+        if (referer != null) {
+          final refUri = Uri.tryParse(referer);
+          if (refUri != null) {
+            final refSegments = PathPattern.splitPath(refUri.path);
+            refererLocale = i18n.splitLocaleSegments(refSegments).locale;
+          }
+        }
+      }
+      detectedLocale =
+          explicitLocale ??
+          refererLocale ??
+          i18n.detectLocale(
+            cookieLocale: cookieLocale,
+            acceptLanguage: request.headers['accept-language'],
+          );
+    }
+    path = PathPattern.joinPath(segments);
+
     for (final entry in _redirects) {
       final params = entry.pattern.match(segments);
       if (params != null) {
-        return RedirectPlan(entry.rule.status, entry.pattern.substitute(entry.rule.to, params), null);
+        var target = entry.pattern.substitute(entry.rule.to, params);
+        if (i18n != null && detectedLocale != null && _isLocalPath(target)) {
+          target = i18n.localizePath(target, detectedLocale);
+        }
+        return RedirectPlan(entry.rule.status, target, null);
       }
     }
     for (var hop = 0; hop < 5; hop++) {
@@ -258,7 +300,10 @@ class _JasprNextServer {
       services: config.services,
       debug: config.debug,
       url: request.requestedUri.replace(path: path),
+      i18nRuntime: i18n,
     );
+    if (i18n != null && detectedLocale != null) ctx.locale = detectedLocale;
+
     final middleware = manifest.middleware;
     if (middleware != null && (_middlewareMatchers?.matches(ctx) ?? true)) {
       try {
@@ -276,13 +321,51 @@ class _JasprNextServer {
       }
     }
 
+    if (i18n != null && _isGetOrHead(method)) {
+      final isInternal = originalSegments.isNotEmpty && originalSegments.first == '_nj';
+      final isApi = _matchesApi(segments);
+      final isStatic =
+          _staticHandler != null &&
+          originalPath != '/' &&
+          _staticCandidateExists(originalSegments);
+      if (!isInternal && !isApi && !isStatic) {
+        final locale = ctx.locale;
+        final target = i18n.canonicalRedirectTarget(
+          hadPrefix: hadLocalePrefix,
+          explicitLocale: explicitLocale ?? '',
+          detectedLocale: locale,
+          canonicalPath: path,
+          query: request.url.hasQuery ? request.url.query : '',
+        );
+        if (hadLocalePrefix && explicitLocale != null) {
+          _rememberLocaleCookie(ctx, i18n, explicitLocale, request);
+        }
+        if (target != null) {
+          if (!hadLocalePrefix && i18n.config.localeDetection) {
+            ctx.setHeader('vary', 'Accept-Language, Cookie');
+          }
+          return RedirectPlan(308, target, ctx);
+        }
+      }
+    }
+    if (i18n != null &&
+        hadLocalePrefix &&
+        explicitLocale != null &&
+        ctx.locale == explicitLocale) {
+      _rememberLocaleCookie(ctx, i18n, explicitLocale, request);
+    }
+
     final store = _prerenderStore;
     if (store != null && _isGetOrHead(method) && request.headers['x-jasprnext-nav'] != '1') {
-      final entry = store.lookup(path);
+      final lookupPath = i18n == null ? path : i18n.localizePath(path, ctx.locale);
+      final entry = store.lookup(lookupPath);
       if (entry != null) {
+        final canonicalEntryPath = i18n == null ? entry.path : i18n.stripLocaleFromPath(entry.path);
         final stale =
             (entry.revalidate != null && entry.isStale(DateTime.now().toUtc())) ||
-            isPrerenderInvalidated(entry.path, entry.generatedAt, tags: entry.tags);
+            isPrerenderInvalidated(entry.path, entry.generatedAt, tags: entry.tags) ||
+            (canonicalEntryPath != entry.path &&
+                isPrerenderInvalidated(canonicalEntryPath, entry.generatedAt, tags: entry.tags));
         try {
           final bytes = await store.readBody(entry);
           if (stale) _regeneratePrerender(entry);
@@ -304,14 +387,14 @@ class _JasprNextServer {
     }
 
     if (_staticHandler != null &&
-        path != '/' &&
+        originalPath != '/' &&
         _isGetOrHead(method) &&
         _staticCandidateExists(originalSegments)) {
       final staticResponse = await _staticHandler(request);
       if (staticResponse.statusCode != 404) return RawPlan(staticResponse, ctx);
     }
 
-    if (segments.length >= 2 && segments[0] == '_nj') {
+    if (!hadLocalePrefix && segments.length >= 2 && segments[0] == '_nj') {
       if (segments.length == 2 && segments[1] == 'client.js') {
         if (!_isGetOrHead(method)) return RawPlan(Response(405, headers: {'allow': 'GET, HEAD'}), ctx);
         return RawPlan(
@@ -325,6 +408,10 @@ class _JasprNextServer {
           ),
           ctx,
         );
+      }
+      if (segments.length == 3 && segments[1] == 'locale' && i18n != null) {
+        if (!_isGetOrHead(method)) return RawPlan(Response(405, headers: {'allow': 'GET, HEAD'}), ctx);
+        return _localeSwitchPlan(segments[2], request, ctx, i18n);
       }
       if (segments.length == 3 && segments[1] == 'action') {
         if (method != 'POST') return RawPlan(Response(405, headers: {'allow': 'POST'}), ctx);
@@ -347,6 +434,7 @@ class _JasprNextServer {
     }
     final api = matched.api;
     if (api != null) {
+      if (hadLocalePrefix) return _notFoundPlan(null, ctx);
       final handler = matched.methods[method] ?? matched.methods['ANY'];
       if (handler == null) {
         final allowed = matched.methods.keys.where((k) => k != 'ANY').toList()..sort();
@@ -358,6 +446,67 @@ class _JasprNextServer {
       return RawPlan(Response(405, headers: {'allow': 'GET, HEAD'}), ctx);
     }
     return _pagePlan(matched.page!, ctx, _parseNav(request, method));
+  }
+
+  bool _matchesApi(List<String> segments) {
+    for (final entry in _entries) {
+      if (entry.api != null && entry.pattern.matches(segments)) return true;
+    }
+    return false;
+  }
+
+  static bool _isLocalPath(String target) =>
+      target.startsWith('/') && !target.startsWith('//');
+
+  String? _cookieValue(Request request, String name) {
+    final header = request.headers['cookie'];
+    if (header == null || header.isEmpty) return null;
+    for (final part in header.split(';')) {
+      final index = part.indexOf('=');
+      if (index <= 0) continue;
+      if (part.substring(0, index).trim() == name) {
+        final raw = part.substring(index + 1).trim();
+        try {
+          return Uri.decodeComponent(raw);
+        } catch (_) {
+          return raw;
+        }
+      }
+    }
+    return null;
+  }
+
+  void _rememberLocaleCookie(
+    RequestContext ctx,
+    I18nRuntime i18n,
+    String locale,
+    Request request,
+  ) {
+    if (_cookieValue(request, i18n.config.cookieName) == locale) return;
+    ctx.setCookie(i18n.config.cookieName, locale, path: '/', sameSite: 'lax');
+  }
+
+  ResponsePlan _localeSwitchPlan(
+    String rawLocale,
+    Request request,
+    ApiRequest ctx,
+    I18nRuntime i18n,
+  ) {
+    final locale = i18n.matchLocale(rawLocale);
+    if (locale == null) {
+      return _plainPlan(404, 'Unknown locale "$rawLocale".', ctx);
+    }
+    final requested = request.url.queryParameters['next'];
+    final fallback = _safeReferer(request);
+    var next = requested != null && requested.isNotEmpty ? requested : fallback;
+    if (!_isLocalPath(next)) next = '/';
+    final queryIndex = next.indexOf('?');
+    final pathPart = queryIndex < 0 ? next : next.substring(0, queryIndex);
+    final suffix = queryIndex < 0 ? '' : next.substring(queryIndex);
+    final canonical = i18n.stripLocaleFromPath(pathPart);
+    final target = '${i18n.localizePath(canonical, locale)}$suffix';
+    ctx.setCookie(i18n.config.cookieName, locale, path: '/', sameSite: 'lax');
+    return RedirectPlan(303, target, ctx);
   }
 
   // Cheap pre-check so non-asset requests (API/pages) skip shelf_static's file probing.

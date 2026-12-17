@@ -6,6 +6,7 @@ import 'package:shelf/shelf.dart';
 
 import 'config.dart';
 import 'handler.dart';
+import 'i18n.dart';
 import 'manifest.dart';
 import 'pattern.dart';
 import 'prerender.dart';
@@ -39,6 +40,12 @@ Future<int> prerenderApp({
   final entries = <PrerenderEntry>[];
   var count = 0;
 
+  final i18n = config.i18n == null ? null : I18nRuntime(config.i18n!);
+  final locales = i18n == null
+      ? const <String?>[null]
+      : i18n.config.localePrefix == LocalePrefix.never
+      ? <String?>[i18n.config.defaultLocale]
+      : [for (final locale in i18n.config.locales) locale];
   for (final def in manifest.pages) {
     final prerender = def.page.prerender;
     if (prerender == null) continue;
@@ -51,34 +58,40 @@ Future<int> prerenderApp({
             'Page ${def.path} enables prerender but is dynamic; '
             'provide PrerenderConfig(paths: ...).',
           );
-    for (final params in paramSets) {
-      final concretePath = pattern.build(params);
-      final response = await handler(Request('GET', Uri.parse('http://localhost$concretePath')));
-      final builder = BytesBuilder(copy: false);
-      await for (final chunk in response.read()) {
-        builder.add(chunk);
-      }
-      final bytes = builder.takeBytes();
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw StateError(
-          'Prerender of $concretePath failed with status ${response.statusCode}.',
+    for (final locale in locales) {
+      for (final params in paramSets) {
+        final canonicalPath = pattern.build(params);
+        final concretePath = i18n == null || locale == null
+            ? canonicalPath
+            : i18n.localizePath(canonicalPath, locale);
+        final response = await handler(Request('GET', Uri.parse('http://localhost$concretePath')));
+        final builder = BytesBuilder(copy: false);
+        await for (final chunk in response.read()) {
+          builder.add(chunk);
+        }
+        final bytes = builder.takeBytes();
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          throw StateError(
+            'Prerender of $concretePath failed with status ${response.statusCode}.',
+          );
+        }
+        final file = prerenderFileForPath(concretePath);
+        final target = File(p.join(outDir.path, file));
+        await target.parent.create(recursive: true);
+        await target.writeAsBytes(bytes, flush: true);
+        entries.add(
+          PrerenderEntry(
+            path: concretePath,
+            file: file,
+            pattern: def.path,
+            revalidate: prerender.revalidate,
+            tags: prerender.tags,
+            generatedAt: DateTime.now().toUtc(),
+            locale: locale,
+          ),
         );
+        count++;
       }
-      final file = prerenderFileForPath(concretePath);
-      final target = File(p.join(outDir.path, file));
-      await target.parent.create(recursive: true);
-      await target.writeAsBytes(bytes, flush: true);
-      entries.add(
-        PrerenderEntry(
-          path: concretePath,
-          file: file,
-          pattern: def.path,
-          revalidate: prerender.revalidate,
-          tags: prerender.tags,
-          generatedAt: DateTime.now().toUtc(),
-        ),
-      );
-      count++;
     }
   }
   if (entries.isNotEmpty) {

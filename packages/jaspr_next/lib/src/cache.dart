@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'i18n.dart';
 import 'prerender.dart';
 
 /// Pluggable cache backend. Keys are opaque strings; route cache entries use
@@ -121,8 +122,9 @@ int revalidateTag(String tag) {
 
 /// Invalidates cached pages and prerendered output at [path] and below.
 int revalidatePath(String path) {
-  markPrerenderPathInvalidated(path);
-  return cacheStore.invalidatePath(path);
+  final normalized = normalizeI18nPath(path);
+  markPrerenderPathInvalidated(normalized);
+  return cacheStore.invalidatePath(normalized);
 }
 
 /// Clears the whole cache.

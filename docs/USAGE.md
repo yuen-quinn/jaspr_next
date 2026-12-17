@@ -34,14 +34,15 @@ jaspr_next 是一个面向 Dart + [Jaspr](https://pub.dev/packages/jaspr)（`jas
 18. [构建与部署](#18-构建与部署)
 19. [请求处理管线](#19-请求处理管线)
 20. [ORM（jaspr_next_orm）](#20-ormjaspr_next_orm)
-21. [当前限制](#21-当前限制)
+21. [国际化（i18n）](#21-国际化i18n)
+22. [当前限制](#22-当前限制)
 
 ---
 
 ## 1. 环境要求
 
 - Dart SDK：运行时与模板使用最新 Jaspr 0.24 体系，要求 **Dart 3.13+**（`sdk: ^3.13.0`）。
-- 模板依赖 `jaspr: ^0.24.0-beta.3`、`jaspr_riverpod: ^0.5.0-beta-1`、`jaspr_router: ^0.10.0-beta.3`。
+- 模板依赖 `jaspr: ^0.24.0-beta.3`、`jaspr_riverpod: ^0.5.0-beta-1`。
 - Tailwind 构建直接调用系统 PATH 中存在独立的 `tailwindcss` CLI（不再依赖 `jaspr_tailwind` builder）。
 - ORM 需要 PostgreSQL。
 
@@ -68,8 +69,8 @@ dart run jaspr_next_cli dev
   - `app/middleware.dart`：Next.js 风格中间件（`NextResponse.next/redirect`、响应头、cookie、matcher）
   - `lib/db.dart`（通过 `jaspr_next_env` 的 `env('DATABASE_URL')` 读取配置、缓存标签，同时是 `jaspr_next db ...` 的数据库 CLI 入口）、`lib/models/note.dart` + 预生成 `note.g.dart`
   - `lib/providers.dart`：使用 `requestContextProvider` 的 Riverpod provider
-  - 依赖 `jaspr_next_env`、`jaspr_next_orm`、`jaspr: ^0.24.0-beta.3`、`jaspr_router: ^0.10.0-beta.3`、`jaspr_riverpod: ^0.5.0-beta-1`，开发依赖 `jaspr_next_orm_codegen`、`build_runner`、`build_web_compilers`、`jaspr_builder`、`lints`
-  - 与最新 `jaspr create` 对齐的标准 Jaspr 项目文件：`analysis_options.yaml`（`lints` + `jaspr_lints`）、`lib/main.server.dart`、`lib/main.client.dart`（及 `.options.dart`）、`lib/app.dart`、`lib/pages/*`、`lib/components/*`、`lib/constants/theme.dart`、`web/favicon.ico`、`web/images/logo.svg`，以及 `pubspec.yaml` 中的 `jaspr: mode: server / styles: standalone`
+  - 依赖 `jaspr_next_env`、`jaspr_next_orm`、`jaspr: ^0.24.0-beta.3`、`jaspr_riverpod: ^0.5.0-beta-1`，开发依赖 `jaspr_next_orm_codegen`、`build_runner`、`lints`
+  - 标准 Jaspr 项目文件：`analysis_options.yaml`（`lints` + `jaspr_lints`）、`web/favicon.ico`、`web/images/logo.svg`，以及 `pubspec.yaml` 中的 `jaspr: mode: server / styles: standalone`
   - `web/styles.tw.css`、`tailwind.config.js`（扫描 `app/`、`lib/`、`web/`）
   - `bin/server.dart`（通过 `orm.serveWithOrm(...)` 启动 jaspr_next 后端适配器）、`jaspr_next.config.dart`（读取 `PORT` / `JASPR_NEXT_DEBUG`）、`Dockerfile` / `.dockerignore`、`.env.example`、测试和 README
   - 预生成的 `.jaspr_next/routes.g.dart` 与 `route_paths.g.dart`
@@ -107,7 +108,7 @@ dart run jaspr_next_cli tailwind  # 使用 tailwindcss CLI 编译 web/*.tw.css
 | `build` | 生成代码、编译 `bin/server.dart` 为 `build/jaspr_next/server`、复制 `web/`、执行预渲染 | `--root`、`--app-dir`、`--skip-prerender` |
 | `start` | 运行 `build/jaspr_next/server`（工作目录为构建目录） | `--root` |
 | `tailwind` | 调用 `tailwindcss` CLI 编译 `web/*.tw.css` 输出到 `web/*.css` | `--root`、`--app-dir` |
-| `db <subcmd>` | 转发给项目中的 `lib/db.dart`（`generate` / `migrate` / `rollback` / `status` / `reset`） | `--force`、`--dry-run`、`--allow-destructive`、`--steps=N` |
+| `db <subcmd>` | 转发给项目中的 `app/db.dart` 或 `lib/db.dart`（`generate` / `migrate` / `rollback` / `status` / `reset`） | `--root`、`--app-dir`、`--force`、`--dry-run`、`--allow-destructive`、`--steps=N` |
 
 说明：
 
@@ -134,11 +135,10 @@ app/
   blog/loading.dart        # 最近的祖先 loading 生效
   api/posts/[id]/route.dart # API 路由
   files/[...path]/route.dart # 捕获所有段的 API 路由
-lib/actions/todos.dart     # 顶层 ServerAction 变量，带 @serverAction 注解
+  actions/todos.dart       # 顶层 ServerAction 变量，带 @serverAction 注解
 web/                       # 静态资源，映射到 /
 bin/server.dart            # 服务器入口（jaspr_next 后端适配器）
-lib/main.server.dart       # 标准 Jaspr 入口
-lib/db.dart                # ORM 配置与数据库 CLI 入口
+app/db.dart                # ORM 配置与数据库 CLI 入口（脚手架默认位于 lib/db.dart）
 jaspr_next.config.dart     # JasprNextConfig 定义
 .jaspr_next/               # 代码生成产物（routes.g.dart、route_paths.g.dart、dev_server.dill）
 ```
@@ -154,7 +154,7 @@ jaspr_next.config.dart     # JasprNextConfig 定义
 - `not_found.dart` → `final notFound = NotFoundModule(...)`
 - `middleware.dart` → `final middleware = MiddlewareModule(...)`
 - `route.dart` → `final route = ApiRouteModule(...)`
-- `lib/actions/*.dart` → `@serverAction final xxx = ServerAction(...)`
+- `app/actions/*.dart` 或 `lib/actions/*.dart` → `@serverAction final xxx = ServerAction(...)`
 
 ---
 
@@ -382,10 +382,10 @@ final route = ApiRouteModule(
 
 ## 9. Server Actions 与渐进增强
 
-在 `lib/actions/` 顶层文件中声明带 `@serverAction` 注解的 `ServerAction` 变量：
+在 `app/actions/`（或 `lib/actions/`）顶层文件中声明带 `@serverAction` 注解的 `ServerAction` 变量：
 
 ```dart
-// lib/actions/todos.dart
+// app/actions/todos.dart
 @serverAction
 final createTodo = ServerAction('createTodo', (ctx, args) async {
   final title = args.requireString('title');
@@ -618,7 +618,7 @@ final postsProvider = Provider<List<Post>>((ref) {
 ```
 
 ```dart
-// lib/components/post_list.dart
+// app/components/post_list.dart
 class PostList extends StatelessComponent {
   const PostList({super.key});
 
@@ -811,7 +811,7 @@ Dockerfile 采用与官方 Jaspr 模板一致的多阶段构建：
 说明：
 
 - 构建阶段默认跳过预渲染（`--skip-prerender`），因为预渲染会打开 ORM 连接并可能查询数据库；运行时预渲染路由会回退为动态 SSR。
-- 镜像内同时包含 `db` 可执行文件（由 `lib/db.dart` 编译），Compose 用它执行 `./db migrate`；`examples/blog` 已预置 `lib/orm/migrations/` 迁移。
+- 镜像内同时包含 `db` 可执行文件（由 `lib/db.dart` 编译），Compose 用它执行 `./db migrate`；`examples/blog` 已预置 `app/orm/migrations/` 迁移。
 - 生产环境需要提供 `DATABASE_URL`；雪花 ID 节点号默认由 `OrmConfig.snowflake` 提供（示例应用为 `nodeId: 4`，脚手架默认 `nodeId: 1`），多实例部署时可用 `NJ_ORM_NODE_ID` 环境变量覆盖为每个实例不同的值。
 - `jaspr_next create` 生成的脚手架同样包含 `Dockerfile` 与 `.dockerignore`，使用 GitHub git 依赖（构建阶段会安装 `git`），可直接 `docker build -t <app> .`。
 
@@ -1060,9 +1060,92 @@ CTE / 集合操作、四表以上连接、JSONB 路径/数组/全文谓词、自
 
 ---
 
-## 21. 当前限制
+## 21. 国际化（i18n）
+
+通过 `JasprNextConfig.i18n` 启用国际化；不配置时行为与之前完全一致。
+
+```dart
+// jaspr_next.config.dart
+import 'package:jaspr_next/server.dart';
+
+import '.jaspr_next/i18n.g.dart'; // 由 jaspr_next codegen 从 i18n/*.json 生成
+
+final config = JasprNextConfig(
+  i18n: I18nConfig(
+    locales: i18nLocales, // ['en', 'zh']
+    defaultLocale: 'en',
+    localePrefix: LocalePrefix.asNeeded, // always | asNeeded | never
+    localeDetection: true, // URL > Cookie > Accept-Language > 默认语言
+    cookieName: 'NJ_LOCALE',
+    messages: i18nMessages,
+    rtlLocales: {'ar', 'he', 'fa', 'ur'},
+  ),
+);
+```
+
+消息目录位于 `i18n/<locale>.json`，支持嵌套对象（扁平化为点分 key）和 `{name}` 占位符：
+
+```json
+{
+  "nav": { "home": "首页", "about": "关于" },
+  "greeting": "你好，{name}！"
+}
+```
+
+`jaspr_next codegen`（`dev`/`build` 也会自动执行）会校验 JSON、对缺失 key 输出 warning，并生成 `.jaspr_next/i18n.g.dart`（内嵌 `i18nLocales` / `i18nMessages`，编译后的原生可执行文件无需运行时读取 JSON 文件）。
+
+### 21.1 URL 策略
+
+| `localePrefix` | 默认语言 | 其他语言 |
+| --- | --- | --- |
+| `asNeeded`（默认） | `/about` | `/zh/about` |
+| `always` | `/en/about` | `/zh/about` |
+| `never` | `/about`（Cookie / `Accept-Language`） | `/about` |
+
+- 匹配路由前会剥离 locale 前缀：`/zh/blog/hello` 匹配 `app/blog/[slug]/page.dart`，`ctx.locale == 'zh'`，`ctx.path == '/blog/hello'`。
+- `asNeeded` 下访问 `/en/about` 会 308 到 `/about`；未加前缀的页面在 `localeDetection` 开启时会根据 Cookie 或 `Accept-Language`（支持 q 值）重定向到对应语言。重定向保留 query，并设置 `Vary: Accept-Language, Cookie`。
+- 访问带前缀 URL 会把语言写入 `NJ_LOCALE` Cookie（可通过 `cookieName` 配置）。
+- `never` 模式通过 `GET /_nj/locale/<locale>?next=/path` 切换语言（写 Cookie 后 303 跳转）。
+- API 路由、静态资源、`/_nj/*` 不做 locale 前缀；`/zh/api/hello` 返回 404。中间件和配置 redirects/rewrites 匹配规范路径（已剥离前缀）；配置重定向的目标会自动本地化。
+- 中间件看到的 `nextUrl.pathname` 是规范路径，语言通过 `request.locale` 获取。
+
+### 21.2 上下文与翻译
+
+```dart
+final page = PageModule(
+  load: (ctx) async {
+    ctx.meta.title = ctx.t('nav.about');
+    return div([
+      h1([Component.text(ctx.t('greeting', {'name': '小明'}))]),
+      a([Component.text(ctx.t('nav.blog'))], href: ctx.localizedPath('/blog')),
+      a([Component.text('English')], href: ctx.localeSwitchUrl('en')),
+    ]);
+  },
+);
+```
+
+- `ctx.locale` / `ctx.locales` / `ctx.defaultLocale`
+- `ctx.t(key, [params])` / `ctx.translations`：当前语言 → 默认语言 → key 回退；`{name}` 插值；debug 模式下缺失 key 只 warning 一次。
+- `ctx.localizedPath(path, {locale})`：生成带当前/目标语言前缀的路径。
+- `ctx.localeSwitchUrl(locale)`：当前页面切换语言的链接（`never` 模式返回 `/_nj/locale/...`）。
+- Riverpod：`localeProvider`、`translationsProvider`（基于 `requestContextProvider`）。
+- `<html lang="...">` 默认使用 `ctx.locale`（`ctx.meta.lang` 可覆盖）；`rtlLocales` 自动输出 `dir="rtl"`（`ctx.meta.dir` 可覆盖）。
+
+### 21.3 与其他能力的配合
+
+- **路由缓存**：缓存 key 包含语言（`page:/about?locale=zh`），不同语言不会串缓存；`revalidatePath('/about')` 会失效所有语言版本。
+- **预渲染 / ISR**：每个语言都会生成产物（`about.html`、`zh/about.html` 等），manifest 记录 `locale`；`revalidatePath` / `revalidateTag` 失效所有语言版本；`never` 模式只预渲染默认语言。
+- **软导航**：片段响应包含 `locale` / `lang` / `dir`，客户端会更新 `<html lang/dir>` 并在匹配 loading 路由时剥离 locale 前缀。
+- **Action / API**：Action 与 API 中可使用 `ctx.locale` 和 `ctx.t`。Action 的语言解析顺序为 Referer 中的 locale 前缀 → Cookie → `Accept-Language`；303 返回时保留本地化 Referer。
+- **错误页 / 404**：使用当前语言和 `ctx.t` 渲染。
+- `LoadingModule` 没有请求上下文，loading 骨架保持语言无关。
+
+---
+
+## 22. 当前限制
 
 - 没有客户端组件水合；客户端运行时是一个内嵌于包内的小型原生 JS 脚本（`client_runtime.dart`），负责软导航、loading 骨架屏和渐进增强 action 表单（带原生 POST + 303 回退）。
+- i18n 消息插值目前只支持 `{name}` 占位符，不含 ICU 复数/选择与日期/数字格式化；`LoadingModule` 骨架与语言无关。
 - `loading.dart` 是页面级（最近祖先），不支持按布局独立 loading。流式 SSR 和软导航期间的 `Document.head` 标签替换尚未实现。
 - Jaspr 在 SSR 渲染时会打印缺少 `.client.dart` 的警告；纯 SSR 模式下无害。
 - 在较慢的机器上 JIT `dart run` 启动慢；`jaspr_next dev` 通过预编译 kernel 快照（`.jaspr_next/dev_server.dill`）加快启动/重启。

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
@@ -90,6 +91,7 @@ ScanResult scanProject(String root, {String appDir = 'app'}) {
     pages: pages,
     apis: apis,
     actions: _scanActions(parser, resolvedRoot, appDirectory),
+    i18n: _scanI18n(resolvedRoot),
     rootLayouts: [if (exists(rootLayout)) found(rootLayout, 'layout', _layoutUsage)],
     globalError: rootSpecial('error.dart', 'error', _errorUsage),
     globalNotFound: rootSpecial('not_found.dart', 'notFound', _notFoundUsage),
@@ -99,6 +101,79 @@ ScanResult scanProject(String root, {String appDir = 'app'}) {
       'final middleware = MiddlewareModule(...);',
     ),
   );
+}
+
+ScannedI18n? _scanI18n(String root) {
+  final dir = Directory(p.join(root, 'i18n'));
+  if (!dir.existsSync()) return null;
+  final files = dir
+      .listSync()
+      .whereType<File>()
+      .where((file) => file.path.endsWith('.json'))
+      .toList()
+    ..sort((a, b) => p.basename(a.path).compareTo(p.basename(b.path)));
+  if (files.isEmpty) return null;
+  final messages = <String, Map<String, String>>{};
+  for (final file in files) {
+    final locale = p.basenameWithoutExtension(file.path);
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(file.readAsStringSync());
+    } catch (error) {
+      throw CodegenException(
+        'Invalid JSON in i18n/${p.basename(file.path)}: $error',
+      );
+    }
+    if (decoded is! Map) {
+      throw CodegenException(
+        'i18n/${p.basename(file.path)} must contain a JSON object.',
+      );
+    }
+    messages[locale] = _flattenMessages(decoded, 'i18n/${p.basename(file.path)}');
+  }
+  final allKeys = <String>{
+    for (final catalog in messages.values) ...catalog.keys,
+  };
+  final warnings = <String>[];
+  for (final entry in messages.entries) {
+    final missing = allKeys.difference(entry.value.keys.toSet()).toList()..sort();
+    if (missing.isNotEmpty) {
+      warnings.add(
+        'i18n/${entry.key}.json is missing ${missing.length} key(s): ${missing.join(', ')}',
+      );
+    }
+  }
+  return ScannedI18n(
+    dir: dir.path,
+    messages: messages,
+    warnings: warnings,
+  );
+}
+
+Map<String, String> _flattenMessages(
+  Map<Object?, Object?> source,
+  String file,
+) {
+  final result = <String, String>{};
+  void visit(Map<Object?, Object?> map, String prefix) {
+    for (final entry in map.entries) {
+      final key = '${entry.key}';
+      final full = prefix.isEmpty ? key : '$prefix.$key';
+      final value = entry.value;
+      if (value is Map) {
+        visit(value.cast<Object?, Object?>(), full);
+      } else if (value is String || value is num || value is bool) {
+        result[full] = '$value';
+      } else if (value == null) {
+        continue;
+      } else {
+        throw CodegenException('Unsupported translation value for "$full" in $file.');
+      }
+    }
+  }
+
+  visit(source, '');
+  return result;
 }
 
 class _DirInfo {

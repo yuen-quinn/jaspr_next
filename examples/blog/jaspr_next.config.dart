@@ -1,5 +1,7 @@
-import 'package:blog_example/data.dart';
 import 'package:jaspr_next/server.dart';
+
+import '.jaspr_next/i18n.g.dart';
+import 'app/data.dart';
 
 JasprNextConfig buildConfig({PostRepo? posts, TodoRepo? todos, String prerenderDir = 'static'}) {
   final postRepo = posts ?? PostRepo.seeded();
@@ -14,6 +16,11 @@ JasprNextConfig buildConfig({PostRepo? posts, TodoRepo? todos, String prerenderD
       PostRepo: postRepo,
       TodoRepo: todoRepo,
     },
+    i18n: I18nConfig(
+      locales: i18nLocales,
+      defaultLocale: 'en',
+      messages: i18nMessages,
+    ),
     redirects: [
       RedirectRule(from: '/old-blog', to: '/blog', permanent: true),
     ],

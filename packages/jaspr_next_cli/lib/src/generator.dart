@@ -31,6 +31,8 @@ List<GeneratedFile> generateProject(ScanResult scan) {
   final files = [
     GeneratedFile(p.join(genDir, 'routes.g.dart'), _generateRoutes(scan, genDir)),
     GeneratedFile(p.join(genDir, 'route_paths.g.dart'), _generateRoutePaths(scan)),
+    if (scan.i18n != null)
+      GeneratedFile(p.join(genDir, 'i18n.g.dart'), _generateI18n(scan.i18n!)),
   ];
   for (final file in files) {
     File(file.path).writeAsStringSync(file.content);
@@ -131,8 +133,35 @@ String _generateRoutes(ScanResult scan, String genDir) {
       '$b';
 }
 
-String _escape(String value) =>
-    value.replaceAll(r'\', r'\\').replaceAll("'", r"\'").replaceAll(r'$', r'\$');
+String _generateI18n(ScannedI18n i18n) {
+  final locales = i18n.messages.keys.toList()..sort();
+  final b = StringBuffer()
+    ..write(_generatedHeader)
+    ..writeln('/// Supported locales discovered from `i18n/*.json`.')
+    ..writeln('const List<String> i18nLocales = <String>[${locales.map((l) => "'${_escape(l)}'").join(', ')}];')
+    ..writeln()
+    ..writeln('/// Translation catalogs (flattened dotted keys) embedded for runtime use.')
+    ..writeln('const Map<String, Map<String, Object?>> i18nMessages = <String, Map<String, Object?>>{');
+  for (final locale in locales) {
+    b.writeln("  '${_escape(locale)}': <String, Object?>{");
+    final catalog = i18n.messages[locale]!;
+    final keys = catalog.keys.toList()..sort();
+    for (final key in keys) {
+      b.writeln("    '${_escape(key)}': '${_escape(catalog[key]!)}',");
+    }
+    b.writeln('  },');
+  }
+  b.writeln('};');
+  return b.toString();
+}
+
+String _escape(String value) => value
+    .replaceAll(r'\', r'\\')
+    .replaceAll("'", r"\'")
+    .replaceAll(r'$', r'\$')
+    .replaceAll('\n', r'\n')
+    .replaceAll('\r', r'\r')
+    .replaceAll('\t', r'\t');
 
 final _dartKeywords = {
   ...'abstract as assert async await base break case catch class const continue '

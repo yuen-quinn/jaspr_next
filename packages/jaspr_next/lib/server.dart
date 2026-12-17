@@ -18,6 +18,7 @@ export 'src/context.dart';
 export 'src/entry.dart';
 export 'src/exceptions.dart';
 export 'src/handler.dart';
+export 'src/i18n.dart';
 export 'src/manifest.dart';
 export 'src/prerender.dart';
 export 'src/prerender_app.dart';

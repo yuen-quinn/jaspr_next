@@ -1,8 +1,9 @@
-import 'package:blog_example/models/post.dart';
-import 'package:blog_example/models/todo.dart';
-import 'package:blog_example/orm/migrations.g.dart';
 import 'package:jaspr_next_env/jaspr_next_env.dart';
 import 'package:jaspr_next_orm/jaspr_next_orm.dart';
+
+import 'models/post.dart';
+import 'models/todo.dart';
+import 'orm/migrations.g.dart';
 
 String databaseUrl() =>
     envOrNull('DATABASE_URL') ??
