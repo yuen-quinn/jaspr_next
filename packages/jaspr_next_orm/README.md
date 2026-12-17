@@ -11,7 +11,7 @@ Current slice: **M1–M5 + M6 core**:
 - window functions (`rowNumber`, `rank`, `lag`...)
 - `FOR UPDATE / FOR SHARE`
 - typed projections (`select`, `select2`, `select3`, `select4`)
-- batch insert, upsert, optimistic locking, cursor pagination
+- batch insert, upsert, optimistic locking, cursor and offset pagination
 - jaspr_next `ctx.db`, `ctx.db.transaction` (isolation / read-only / savepoints / retry),
   `ctx.db.cachedFor`, `cacheTags` invalidation after commit, `orm.configure`, `orm.serveWithOrm`
 - ORM-to-HTTP error mapping (`mapOrmErrorToHttp`) for API routes, actions and pages
@@ -189,6 +189,11 @@ final next = await Users.all().cursorPage(
   limit: 20,
   after: page.nextCursor,
 );
+
+final offsetPage = await Users.all()
+    .orderBy((u) => u.id.desc())
+    .paginate(page: 1, pageSize: 20);
+// offsetPage.items / total / totalPages / hasNext / hasPrevious
 ```
 
 ## jaspr_next integration

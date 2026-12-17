@@ -35,6 +35,7 @@ M3 已完成：
 - upsert / `ON CONFLICT` / `DO NOTHING`
 - 乐观锁 `expectVersion` + `OrmOptimisticLockException`
 - 主键游标分页 `cursorPage`（Snowflake 主键）
+- 偏移分页 `paginate(page, pageSize)`（含 `total / totalPages / hasNext / hasPrevious`）
 
 M6（最小版）已完成：
 
@@ -624,6 +625,24 @@ final next = await Posts
 - 排序列必须非空；主键作 tie-breaker；
 - `Page<T> { items, nextCursor, hasMore }`。
 
+### 7.5.1 偏移分页
+
+```dart
+final page = await Posts
+    .where((p) => p.published.eq(true))
+    .orderBy((p) => p.createdAt.desc())
+    .paginate(page: 1, pageSize: 20);
+
+final next = await Posts.all().paginate(page: 2, pageSize: 20);
+```
+
+- `page` 从 1 开始，`pageSize > 0`；
+- 返回 `OffsetPage<T> { items, page, pageSize, total, totalPages, hasNext, hasPrevious }`；
+- 先执行 `COUNT(*)`，再以 `LIMIT pageSize OFFSET (page - 1) * pageSize` 取当前页；
+- 查询上的 `limit(...)` / `offset(...)` 在分页期间被忽略，结束后恢复；
+- 越界页返回空 `items`，`total` 仍为符合条件的总行数；
+- 需要稳定顺序时请显式 `orderBy(...)`。
+
 ### 7.6 事务
 
 ```dart
@@ -1007,6 +1026,7 @@ Users.select3((u) => (u.id, count(u.id), max(u.createdAt)))
     .toList();
 Users.where((u) => u.id.eq(id)).forUpdate().firstOrNull();
 Users.where((u) => u.id.eq(id)).cursorPage(limit: 20, after: cursor);
+Users.orderBy((u) => u.id.desc()).paginate(page: 1, pageSize: 20);
 
 // 写入
 await Users.insert(UserInsert(...));

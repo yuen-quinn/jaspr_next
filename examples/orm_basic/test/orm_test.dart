@@ -291,4 +291,74 @@ void main() {
       expect(ids, inserted.map((u) => u.id).toList());
     });
   });
+
+  test('offset pagination returns pages with total counts', () {
+    return orm.run((db) async {
+      final inserted = <User>[];
+      for (var i = 0; i < 5; i++) {
+        inserted.add(
+          await Users.insert(
+            UserInsert(
+              email: 'offset$i@example.com',
+              passwordHash: 'h',
+              displayName: 'Offset $i',
+              balance: Decimal.zero,
+            ),
+          ),
+        );
+      }
+
+      final query = Users.all().orderBy((u) => u.id.asc());
+
+      final first = await query.paginate(page: 1, pageSize: 2);
+      expect(first.items.map((u) => u.id), inserted.take(2).map((u) => u.id));
+      expect(first.page, 1);
+      expect(first.pageSize, 2);
+      expect(first.total, 5);
+      expect(first.totalPages, 3);
+      expect(first.hasNext, isTrue);
+      expect(first.hasPrevious, isFalse);
+
+      final second = await query.paginate(page: 2, pageSize: 2);
+      expect(
+        second.items.map((u) => u.id),
+        inserted.skip(2).take(2).map((u) => u.id),
+      );
+      expect(second.hasNext, isTrue);
+      expect(second.hasPrevious, isTrue);
+
+      final third = await query.paginate(page: 3, pageSize: 2);
+      expect(third.items.map((u) => u.id), [inserted.last.id]);
+      expect(third.hasNext, isFalse);
+      expect(third.hasPrevious, isTrue);
+
+      final beyond = await query.paginate(page: 4, pageSize: 2);
+      expect(beyond.items, isEmpty);
+      expect(beyond.total, 5);
+      expect(beyond.totalPages, 3);
+      expect(beyond.hasNext, isFalse);
+
+      final filtered = await Users.where(
+        (u) => u.displayName.eq('Offset 0'),
+      ).paginate(page: 1, pageSize: 10);
+      expect(filtered.total, 1);
+      expect(filtered.items.single.id, inserted.first.id);
+
+      final empty = await Users.where(
+        (u) => u.email.eq('missing@example.com'),
+      ).paginate(page: 1, pageSize: 2);
+      expect(empty.items, isEmpty);
+      expect(empty.total, 0);
+      expect(empty.totalPages, 0);
+
+      query.limit(1).offset(1);
+      await query.paginate(page: 2, pageSize: 2);
+      final sql = query.toSql(session: db);
+      expect(sql, contains('LIMIT 1'));
+      expect(sql, contains('OFFSET 1'));
+
+      await expectLater(query.paginate(page: 0), throwsArgumentError);
+      await expectLater(query.paginate(pageSize: 0), throwsArgumentError);
+    });
+  });
 }

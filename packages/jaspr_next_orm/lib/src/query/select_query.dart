@@ -50,6 +50,52 @@ abstract class SelectQuery<R> implements QuerySpec<R> {
 
   Future<int> count({OrmSession? session}) => (session ?? OrmSession.current).countQuery(this);
 
+  /// Offset pagination (1-based [page]).
+  ///
+  /// Runs a `COUNT(*)` for the current filters, then fetches one page using
+  /// [pageSize] as `LIMIT` and `(page - 1) * pageSize` as `OFFSET`. Any
+  /// `limit(...)` / `offset(...)` on this query is ignored for the page fetch
+  /// and restored afterwards. Combine with `orderBy(...)` for stable pages.
+  Future<OffsetPage<R>> paginate({
+    int page = 1,
+    int pageSize = 20,
+    OrmSession? session,
+  }) async {
+    if (page < 1) {
+      throw ArgumentError.value(page, 'page', 'Must be at least 1.');
+    }
+    if (pageSize < 1) {
+      throw ArgumentError.value(pageSize, 'pageSize', 'Must be at least 1.');
+    }
+    final resolved = session ?? OrmSession.current;
+    final total = await resolved.countQuery(this);
+    final offset = (page - 1) * pageSize;
+    if (total == 0 || offset >= total) {
+      return OffsetPage<R>(
+        items: const [],
+        page: page,
+        pageSize: pageSize,
+        total: total,
+      );
+    }
+    final previousLimit = limitCount;
+    final previousOffset = offsetCount;
+    limitCount = pageSize;
+    offsetCount = offset;
+    try {
+      final items = await _fetchWithIncludes(resolved);
+      return OffsetPage<R>(
+        items: items,
+        page: page,
+        pageSize: pageSize,
+        total: total,
+      );
+    } finally {
+      limitCount = previousLimit;
+      offsetCount = previousOffset;
+    }
+  }
+
   String toSql({OrmSession? session}) => (session ?? OrmSession.current).previewSql(this);
 
   /// SQL plus bind parameters (hidden columns redacted as `***`).
@@ -107,6 +153,37 @@ abstract class SelectQuery<R> implements QuerySpec<R> {
     expectedVersion = other.expectedVersion;
     includes.addAll(other.includes);
   }
+}
+
+/// One page of results returned by [SelectQuery.paginate].
+final class OffsetPage<T> {
+  const OffsetPage({
+    required this.items,
+    required this.page,
+    required this.pageSize,
+    required this.total,
+  });
+
+  /// Rows on this page.
+  final List<T> items;
+
+  /// 1-based page number.
+  final int page;
+
+  /// Requested page size.
+  final int pageSize;
+
+  /// Total matching rows across all pages.
+  final int total;
+
+  /// Total number of pages (`0` when [total] is `0`).
+  int get totalPages => total == 0 ? 0 : (total + pageSize - 1) ~/ pageSize;
+
+  /// Whether a later page exists.
+  bool get hasNext => page < totalPages;
+
+  /// Whether an earlier page exists.
+  bool get hasPrevious => page > 1;
 }
 
 void _writeExprs(SqlWriter writer, List<Expr<dynamic>> expressions) {
