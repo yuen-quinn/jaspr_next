@@ -25,7 +25,7 @@ dart test
 dart run jaspr_next_cli dev
 ```
 
-Without `--framework-path` the scaffold uses hosted `jaspr_next: ^0.1.0` / `jaspr_next_cli: ^0.1.0` / `jaspr_next_test: ^0.1.0` constraints. The generated project includes:
+Without `--framework-path` the scaffold uses GitHub git dependencies (`https://github.com/yuen-quinn/jaspr_next.git`, `ref: main`, `path: packages/...`) for the `jaspr_next*` packages. The generated project includes:
 
 - `app/` pages (`page.dart`, `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart`, `about/page.dart`), API routes (`api/hello/route.dart`, ORM-backed `api/notes/route.dart`), and `app/middleware.dart` (`NextRequest` / `NextResponse` + matcher)
 - `lib/db.dart` (`Orm` config via `env('DATABASE_URL')` from `jaspr_next_env` + cache tags, and the database CLI entry for `jaspr_next db ...`), `lib/models/note.dart` with pre-generated `note.g.dart`, and `.env.example` (copy to `.env`)

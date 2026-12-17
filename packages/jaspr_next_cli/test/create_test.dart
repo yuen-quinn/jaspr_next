@@ -184,17 +184,21 @@ void main() {
     );
 
     test(
-      'uses hosted version constraints when frameworkPath is omitted',
+      'uses GitHub git dependencies when frameworkPath is omitted',
       () async {
-        final target = p.join(temp.path, 'hosted_app');
+        final target = p.join(temp.path, 'git_app');
         final result = await createProject(target: target);
-        expect(result.packageName, 'hosted_app');
+        expect(result.packageName, 'git_app');
 
         final pubspec = File(p.join(target, 'pubspec.yaml')).readAsStringSync();
-        expect(pubspec, contains('jaspr_next: ^0.1.0'));
-        expect(pubspec, contains('jaspr_next_cli: ^0.1.0'));
-        expect(pubspec, contains('jaspr_next_test: ^0.1.0'));
-        expect(pubspec, isNot(contains('path:')));
+        expect(pubspec, contains('url: https://github.com/yuen-quinn/jaspr_next.git'));
+        expect(pubspec, contains('ref: main'));
+        expect(pubspec, contains('path: packages/jaspr_next\n'));
+        expect(pubspec, contains('path: packages/jaspr_next_cli'));
+        expect(pubspec, contains('path: packages/jaspr_next_test'));
+        expect(pubspec, contains('path: packages/jaspr_next_orm'));
+        expect(pubspec, contains('path: packages/jaspr_next_orm_codegen'));
+        expect(pubspec, contains('path: packages/jaspr_next_env'));
       },
     );
 

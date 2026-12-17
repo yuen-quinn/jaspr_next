@@ -59,7 +59,7 @@ dart test
 dart run jaspr_next_cli dev
 ```
 
-- 不传 `--framework-path` 时，脚手架使用托管依赖：`jaspr_next: ^0.1.0` / `jaspr_next_cli: ^0.1.0` / `jaspr_next_test: ^0.1.0`。
+- 不传 `--framework-path` 时，脚手架使用 GitHub git 依赖：`https://github.com/yuen-quinn/jaspr_next.git`（`ref: main`，`path: packages/jaspr_next*`）。
 - `create` 拒绝写入非空目录，除非传入 `--force`。
 - 目录名会被规范化为合法的 Dart 包名；生成失败时会报告冲突或缺失的模块变量。
 - 生成内容：

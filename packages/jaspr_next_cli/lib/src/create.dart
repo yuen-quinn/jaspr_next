@@ -53,7 +53,13 @@ Future<CreateResult> createProject({
     }
   }
   String dependency(String package) {
-    if (frameworkRoot == null) return '  $package: ^0.1.0';
+    if (frameworkRoot == null) {
+      return '  $package:\n'
+          '    git:\n'
+          '      url: https://github.com/yuen-quinn/jaspr_next.git\n'
+          '      ref: main\n'
+          '      path: packages/$package';
+    }
     final path = p.posix.joinAll(p.split(p.join(frameworkRoot, 'packages', package)));
     return '  $package:\n    path: $path';
   }
