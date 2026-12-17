@@ -1,7 +1,6 @@
+import 'package:blog_example/models/post.dart';
+import 'package:blog_example/models/todo.dart';
 import 'package:jaspr_next/server.dart';
-
-import 'models/post.dart';
-import 'models/todo.dart';
 
 /// Providers can reach the current request (services, cookies, ...) through
 /// [requestContextProvider], which jaspr_next overrides for every render.

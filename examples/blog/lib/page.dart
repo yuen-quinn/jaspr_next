@@ -1,8 +1,7 @@
+import 'package:blog_example/.jaspr_next/route_paths.g.dart';
+import 'package:blog_example/components/post_list.dart';
+import 'package:blog_example/data.dart';
 import 'package:jaspr_next/server.dart';
-
-import '../.jaspr_next/route_paths.g.dart';
-import 'components/post_list.dart';
-import 'data.dart';
 
 final page = PageModule(
   cache: const RouteCache(tags: {'posts'}),

@@ -13,8 +13,9 @@ const _errorUsage = 'final error = ErrorModule(...);';
 const _notFoundUsage = 'final notFound = NotFoundModule(...);';
 const _loadingUsage = 'final loading = LoadingModule(() => ...);';
 
-/// Scans the `app/` directory and action files, returning the route model.
-ScanResult scanProject(String root, {String appDir = 'app'}) {
+/// Scans the configured route directory (default `lib/`) and action files,
+/// returning the route model.
+ScanResult scanProject(String root, {String appDir = 'lib'}) {
   final resolvedRoot = p.normalize(p.absolute(root));
   final appDirectory = Directory(p.join(resolvedRoot, appDir));
   if (!appDirectory.existsSync()) {
@@ -203,7 +204,7 @@ bool _hasServerActionAnnotation(List<Annotation> metadata) => metadata.any((a) {
 });
 
 List<ScannedAction> _scanActions(_FileParser parser, String root, Directory appDirectory) {
-  final files = <String>[];
+  final files = <String>{};
   void collect(Directory dir) {
     if (!dir.existsSync()) return;
     for (final entry in dir.listSync()..sort((a, b) => a.path.compareTo(b.path))) {

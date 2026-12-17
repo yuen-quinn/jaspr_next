@@ -61,7 +61,7 @@ final class _FnCommand extends Command<int> {
       argParser.addOption('root', help: 'Project root directory.', defaultsTo: '.');
     }
     if (appDirOption) {
-      argParser.addOption('app-dir', help: 'Directory containing routes.', defaultsTo: 'app');
+      argParser.addOption('app-dir', help: 'Directory containing routes.', defaultsTo: 'lib');
     }
     configure?.call(argParser);
   }
@@ -80,7 +80,7 @@ String _root(ArgResults args) => p.normalize(p.absolute(args['root'] as String))
 
 _FnCommand _dbCommand() => _FnCommand(
   'db',
-  'Run app/db.dart (or lib/db.dart) commands: generate, migrate, rollback, status, reset.',
+  'Run lib/db.dart commands: generate, migrate, rollback, status, reset.',
   appDirOption: true,
   configure: (parser) => parser
     ..addFlag('force', help: 'Forward --force to db.dart.', negatable: false)
@@ -101,13 +101,9 @@ _FnCommand _dbCommand() => _FnCommand(
     }
     final root = _root(args);
     final appDir = args['app-dir'] as String;
-    final candidates = [
-      p.join(root, appDir, 'db.dart'),
-      p.join(root, 'lib', 'db.dart'),
-    ];
-    final dbFile = candidates.where((path) => File(path).existsSync()).firstOrNull;
-    if (dbFile == null) {
-      stderr.writeln('[jaspr_next] Missing $appDir/db.dart or lib/db.dart.');
+    final dbFile = p.join(root, appDir, 'db.dart');
+    if (!File(dbFile).existsSync()) {
+      stderr.writeln('[jaspr_next] Missing $appDir/db.dart.');
       return 1;
     }
     final result = await Process.run(
@@ -133,7 +129,7 @@ _FnCommand _dbCommand() => _FnCommand(
 
 _FnCommand _codegenCommand() => _FnCommand(
   'codegen',
-  'Scan app/ and generate .jaspr_next/*.g.dart files.',
+  'Scan lib/ and generate .jaspr_next/*.g.dart files.',
   appDirOption: true,
   run: (args) async {
     final result = scanProject(_root(args), appDir: args['app-dir'] as String);
@@ -285,7 +281,9 @@ _FnCommand _devCommand() {
       if (!regenerate()) return 1;
       await runTailwindBuild(root);
       await startServer();
-      for (final dir in [Directory(p.join(root, appDir)), Directory(p.join(root, 'lib'))]) {
+      final watchDirs = {p.join(root, appDir), p.join(root, 'lib')};
+      for (final path in watchDirs) {
+        final dir = Directory(path);
         if (dir.existsSync()) subscriptions.add(dir.watch(recursive: true).listen(onEvent));
       }
       subscriptions.add(

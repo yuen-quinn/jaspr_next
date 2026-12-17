@@ -77,15 +77,15 @@ Future<CreateResult> createProject({
     'analysis_options.yaml': _analysisOptionsTemplate,
     'jaspr_next.config.dart': _configTemplate,
     'bin/server.dart': _serverTemplate(packageName),
-    'app/layout.dart': _layoutTemplate,
-    'app/page.dart': _homePageTemplate(packageName),
-    'app/loading.dart': _loadingTemplate,
-    'app/not_found.dart': _notFoundTemplate,
-    'app/error.dart': _errorTemplate,
-    'app/middleware.dart': _middlewareTemplate,
-    'app/about/page.dart': _aboutPageTemplate,
-    'app/api/hello/route.dart': _apiRouteTemplate,
-    'app/api/notes/route.dart': _notesApiTemplate(packageName),
+    'lib/layout.dart': _layoutTemplate,
+    'lib/page.dart': _homePageTemplate(packageName),
+    'lib/loading.dart': _loadingTemplate,
+    'lib/not_found.dart': _notFoundTemplate,
+    'lib/error.dart': _errorTemplate,
+    'lib/middleware.dart': _middlewareTemplate,
+    'lib/about/page.dart': _aboutPageTemplate,
+    'lib/api/hello/route.dart': _apiRouteTemplate,
+    'lib/api/notes/route.dart': _notesApiTemplate(packageName),
     'lib/db.dart': _dbTemplate(packageName),
     'lib/models/note.dart': _noteModelTemplate,
     'lib/models/note.g.dart': _noteGeneratedTemplate,
@@ -218,7 +218,7 @@ import 'package:jaspr_next/server.dart';
 import '.jaspr_next/i18n.g.dart';
 
 JasprNextConfig buildConfig({String prerenderDir = 'static'}) => JasprNextConfig(
-      appDir: 'app',
+      appDir: 'lib',
       port: int.tryParse(env('PORT', defaultValue: '8080')) ?? 8080,
       debug: env('JASPR_NEXT_DEBUG', defaultValue: 'true') != 'false',
       webDir: 'web',
@@ -267,7 +267,7 @@ final middleware = MiddlewareModule(
 const _layoutTemplate = r'''
 import 'package:jaspr_next/server.dart';
 
-import '../.jaspr_next/route_paths.g.dart';
+import '.jaspr_next/route_paths.g.dart';
 
 final layout = LayoutModule(
   render: (ctx, child, _) => Component.fragment([
@@ -304,7 +304,7 @@ String _homePageTemplate(String packageName) =>
 import 'package:__PKG__/providers.dart';
 import 'package:jaspr_next/server.dart';
 
-import '../.jaspr_next/route_paths.g.dart';
+import '.jaspr_next/route_paths.g.dart';
 
 class HomeGreeting extends StatelessComponent {
   const HomeGreeting({super.key});
@@ -692,7 +692,7 @@ const _twInputTemplate = '@import "tailwindcss";\n';
 const _tailwindConfigTemplate = r'''
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: ['./{app,lib,web}/**/*.dart'],
+  content: ['./{lib,web}/**/*.dart'],
   theme: {
     extend: {},
   },
@@ -704,9 +704,9 @@ String _testTemplate(String packageName) =>
     r'''
 import 'package:jaspr_next/server.dart';
 import 'package:jaspr_next_test/jaspr_next_test.dart';
+import 'package:__PKG__/.jaspr_next/route_paths.g.dart';
 import 'package:test/test.dart';
 
-import '../.jaspr_next/route_paths.g.dart';
 import '../.jaspr_next/routes.g.dart';
 import '../jaspr_next.config.dart';
 
@@ -791,9 +791,9 @@ docker run -p 8080:8080 -e DATABASE_URL=postgresql://postgres:postgres@host:5432
 
 ## Files
 
-- `app/` — file-system routes: `page.dart`, `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart`, `route.dart`
-- `app/middleware.dart` — Next.js-style middleware (`NextRequest` / `NextResponse`, matcher)
-- `app/api/notes/route.dart` — ORM-backed JSON API (`GET` / `POST /api/notes`)
+- `lib/` — file-system routes: `page.dart`, `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart`, `route.dart`
+- `lib/middleware.dart` — Next.js-style middleware (`NextRequest` / `NextResponse`, matcher)
+- `lib/api/notes/route.dart` — ORM-backed JSON API (`GET` / `POST /api/notes`)
 - `lib/db.dart` — `Orm` configuration (`DATABASE_URL` via `jaspr_next_env`), cache tags and database CLI entry (`jaspr_next db generate|migrate|rollback|status|reset`)
 - `lib/models/note.dart` — `@Table` entity + generated `note.g.dart`
 - `lib/providers.dart` — Riverpod providers; use `requestContextProvider` for request data
@@ -803,7 +803,7 @@ docker run -p 8080:8080 -e DATABASE_URL=postgresql://postgres:postgres@host:5432
 - `jaspr_next.config.dart` — framework config (`PORT`, `JASPR_NEXT_DEBUG`)
 - `.env.example` — copy to `.env`; loaded by `jaspr_next_env` (shell env vars win)
 - `web/styles.tw.css` — Tailwind input
-- `tailwind.config.js` — scans `app/`, `lib/`, `web/`
+- `tailwind.config.js` — scans `lib/`, `web/`
 - `Dockerfile` / `.dockerignore` — multi-stage build producing the `server` and `db` executables (built with `--skip-prerender`)
 ''';
 

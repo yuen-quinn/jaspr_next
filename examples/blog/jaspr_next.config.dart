@@ -1,13 +1,13 @@
+import 'package:blog_example/data.dart';
 import 'package:jaspr_next/server.dart';
 
 import '.jaspr_next/i18n.g.dart';
-import 'app/data.dart';
 
 JasprNextConfig buildConfig({PostRepo? posts, TodoRepo? todos, String prerenderDir = 'static'}) {
   final postRepo = posts ?? PostRepo.seeded();
   final todoRepo = todos ?? TodoRepo();
   return JasprNextConfig(
-    appDir: 'app',
+    appDir: 'lib',
     port: int.tryParse(env('PORT', defaultValue: '8080')) ?? 8080,
     debug: env('JASPR_NEXT_DEBUG', defaultValue: 'true') != 'false',
     webDir: 'web',

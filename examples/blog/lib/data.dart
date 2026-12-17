@@ -1,8 +1,7 @@
+import 'package:blog_example/db.dart';
+import 'package:blog_example/models/post.dart';
+import 'package:blog_example/models/todo.dart';
 import 'package:jaspr_next_orm/jaspr_next_orm.dart';
-
-import 'db.dart';
-import 'models/post.dart';
-import 'models/todo.dart';
 
 OrmSession _session() {
   try {

@@ -1,8 +1,7 @@
+import 'package:blog_example/actions/todos.dart';
+import 'package:blog_example/components/todos_view.dart';
+import 'package:blog_example/data.dart';
 import 'package:jaspr_next/server.dart';
-
-import '../actions/todos.dart';
-import '../components/todos_view.dart';
-import '../data.dart';
 
 final page = PageModule(
   load: (ctx) async {

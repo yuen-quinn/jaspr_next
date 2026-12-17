@@ -27,15 +27,15 @@ dart run jaspr_next_cli dev
 
 Without `--framework-path` the scaffold uses GitHub git dependencies (`https://github.com/yuen-quinn/jaspr_next.git`, `ref: main`, `path: packages/...`) for the `jaspr_next*` packages. The generated project includes:
 
-- `app/` pages (`page.dart`, `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart`, `about/page.dart`), API routes (`api/hello/route.dart`, ORM-backed `api/notes/route.dart`), and `app/middleware.dart` (`NextRequest` / `NextResponse` + matcher)
+- `lib/` pages (`page.dart`, `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart`, `about/page.dart`), API routes (`api/hello/route.dart`, ORM-backed `api/notes/route.dart`), and `lib/middleware.dart` (`NextRequest` / `NextResponse` + matcher)
 - `lib/db.dart` (`Orm` config via `env('DATABASE_URL')` from `jaspr_next_env` + cache tags, and the database CLI entry for `jaspr_next db ...`), `lib/models/note.dart` with pre-generated `note.g.dart`, and `.env.example` (copy to `.env`)
 - `lib/providers.dart` with a Riverpod provider reading `requestContextProvider`
 - `jaspr_next_orm` dependency, `jaspr_next_orm_codegen` + `build_runner` dev dependencies, `jaspr_riverpod: ^0.5.0-beta-1`
 - the standard latest Jaspr project files: `analysis_options.yaml` (`lints` + `jaspr_lints`), `web/favicon.ico`, `web/images/logo.svg`, and `jaspr: mode: server / styles: standalone` in `pubspec.yaml` (latest `jaspr: ^0.24.0-beta.3`, `lints`)
-- `web/styles.tw.css`, `tailwind.config.js` scanning `app/`, `lib/`, `web/`
+- `web/styles.tw.css`, `tailwind.config.js` scanning `lib/`, `web/`
 - `Dockerfile` and `.dockerignore` (multi-stage `dart:stable` -> `scratch` build producing `build/jaspr_next/server` and `db`)
 - `bin/server.dart` boots the jaspr_next backend adapter via `orm.serveWithOrm(...)`; `jaspr_next.config.dart`, tests and README
-- pre-generated `.jaspr_next/routes.g.dart` + `route_paths.g.dart`
+- pre-generated `.jaspr_next/routes.g.dart` + `lib/.jaspr_next/route_paths.g.dart`
 
 `jaspr_next create` refuses a non-empty target directory unless `--force` is passed, sanitizes directory names into valid Dart package names, and reports conflicts/missing module variables during generation.
 
@@ -48,7 +48,7 @@ cd examples/blog
 # defaulting to the local fixture `postgresql://postgres@127.0.0.1:55432/nj_orm_test`).
 cp .env.example .env              # optional: edit DATABASE_URL/PORT; loaded by jaspr_next_env
 dart pub get
-dart run jaspr_next_cli codegen   # scans app/ and action files -> .jaspr_next/routes.g.dart
+dart run jaspr_next_cli codegen   # scans lib/ and action files -> .jaspr_next/routes.g.dart
 dart run jaspr_next_cli db generate
 dart run jaspr_next_cli db migrate
 dart test                          # 41 tests (requires PostgreSQL)
@@ -97,7 +97,7 @@ a prerendered page HIT and a dynamic SSR page.
 ## File conventions
 
 ```
-app/
+lib/
   layout.dart          # LayoutModule (body only; Document is built by the framework)
   page.dart            # PageModule
   error.dart           # ErrorModule
@@ -114,7 +114,7 @@ web/                   # static assets served at /
 Every special file exports a top-level variable with a fixed name:
 
 ```dart
-// app/blog/[slug]/page.dart
+// lib/blog/[slug]/page.dart
 final page = PageModule(
   cache: const RouteCache(tags: {'posts'}), // optional route-level cache
   load: (ctx) async {
@@ -128,7 +128,7 @@ final page = PageModule(
 ```
 
 ```dart
-// app/layout.dart — load() runs concurrently with the page and other layouts
+// lib/layout.dart — load() runs concurrently with the page and other layouts
 final layout = LayoutModule(
   load: (ctx) => ctx.get<PostRepo>().latest().length,
   render: (ctx, child, data) => section([
@@ -139,7 +139,7 @@ final layout = LayoutModule(
 ```
 
 ```dart
-// app/api/posts/[id]/route.dart
+// lib/api/posts/[id]/route.dart
 final route = ApiRouteModule(
   get: (req) async => ApiResponse.json((await req.get<PostRepo>().byId(req.params['id']!))?.toJson()),
   patch: (req) async { ... },
@@ -147,14 +147,14 @@ final route = ApiRouteModule(
 ```
 
 ```dart
-// app/blog/loading.dart — shown inside the page segment during soft navigation
+// lib/blog/loading.dart — shown inside the page segment during soft navigation
 final loading = LoadingModule(() => div(classes: 'loading', [
   p([Component.text('Loading blog…')]),
 ]));
 ```
 
 ```dart
-// app/actions/todos.dart
+// lib/actions/todos.dart
 @serverAction
 final createTodo = ServerAction('createTodo', (ctx, args) async {
   final title = args.requireString('title');
@@ -190,7 +190,7 @@ window.jasprNext.navigate('/blog'); // soft-navigate to another page
 
 ```dart
 final config = JasprNextConfig(
-  appDir: 'app',
+  appDir: 'lib',
   port: 8080,
   webDir: 'web',
   prerenderDir: 'static', // prerendered pages + _manifest.json
@@ -206,7 +206,7 @@ final config = JasprNextConfig(
 
 ## Middleware (Next.js-style)
 
-`app/middleware.dart` exports a root `MiddlewareModule`. The handler receives a
+`lib/middleware.dart` exports a root `MiddlewareModule`. The handler receives a
 `NextRequest` and returns `null`, a shelf `Response`, or a `NextResponse`.
 The `examples/blog` app and the `jaspr_next create` scaffold both ship a working
 middleware (response headers, cookies, redirect/rewrite, request header
@@ -216,7 +216,7 @@ package (it depends only on `shelf`; `package:jaspr_next/server.dart`
 re-exports it):
 
 ```dart
-// app/middleware.dart
+// lib/middleware.dart
 import 'package:jaspr_next/server.dart';
 // or standalone: import 'package:jaspr_next_middleware/jaspr_next_middleware.dart';
 
@@ -353,10 +353,10 @@ Redirects, rewrites, middleware, cookies and config headers still apply to prere
 
 ## Typed route paths
 
-Codegen also writes `.jaspr_next/route_paths.g.dart` with a `RoutePaths` class built from the page routes:
+Codegen also writes `route_paths.g.dart` with a `RoutePaths` class built from the page routes (inside `lib/.jaspr_next/` when routes live under `lib/`, otherwise `.jaspr_next/`):
 
 ```dart
-import '../.jaspr_next/route_paths.g.dart';
+import '.jaspr_next/route_paths.g.dart';
 
 a([Component.text(post.title)], href: RoutePaths.blogSlug(post.slug));
 a([Component.text('Blog')], href: RoutePaths.blog);
@@ -377,13 +377,13 @@ Dynamic parameters are URL-encoded; catch-all parameters keep their slashes (`a/
 `jaspr_next` depends on `jaspr_riverpod: ^0.5.0-beta-1` and re-exports it from `package:jaspr_next/server.dart`. Every page render (full document and soft-navigation fragments) is wrapped in a request-scoped `ProviderScope`, with `requestContextProvider` overridden to the current `RequestContext`:
 
 ```dart
-// app/providers.dart
+// lib/providers.dart
 final postsProvider = Provider<List<Post>>((ref) {
   final ctx = ref.watch(requestContextProvider); // current request: services, params, cookies
   return ctx.get<PostRepo>().latest();
 });
 
-// app/components/post_list.dart
+// lib/components/post_list.dart
 class PostList extends StatelessComponent {
   const PostList({super.key});
 
@@ -442,7 +442,7 @@ Catalogs live in `i18n/<locale>.json` (nested JSON is flattened to dotted keys):
 | `always` | `/en/about` | `/zh/about` |
 | `never` | `/about` (cookie / `Accept-Language`) | `/about` |
 
-- The locale prefix is stripped before route matching: `/zh/blog/hello` renders `app/blog/[slug]/page.dart` with `ctx.locale == 'zh'` and `ctx.path == '/blog/hello'`.
+- The locale prefix is stripped before route matching: `/zh/blog/hello` renders `lib/blog/[slug]/page.dart` with `ctx.locale == 'zh'` and `ctx.path == '/blog/hello'`.
 - `asNeeded` redirects `/en/about` → `/about`; unprefixed pages redirect to the detected locale (cookie or `Accept-Language`, q-values supported) when `localeDetection` is enabled. Redirects preserve query strings and set `Vary: Accept-Language, Cookie`.
 - Visiting a prefixed URL remembers the locale in the `NJ_LOCALE` cookie (configurable via `cookieName`).
 - `never` mode switches locale through `GET /_nj/locale/<locale>?next=/path`, which sets the cookie and redirects.
@@ -494,7 +494,7 @@ dev_dependencies:
 Setup:
 
 1. `web/styles.tw.css` with `@import "tailwindcss";`
-2. `tailwind.config.js` with `content: ['./{app,lib,web}/**/*.dart']` (needed because routes live in `app/`)
+2. `tailwind.config.js` with `content: ['./{app,lib,web}/**/*.dart']` (needed because routes live in `lib/`)
 3. Link `/styles.css` in the root layout (`Document.head`)
 4. Install the standalone `tailwindcss` CLI on your PATH
 

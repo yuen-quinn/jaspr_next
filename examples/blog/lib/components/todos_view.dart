@@ -1,6 +1,5 @@
+import 'package:blog_example/providers.dart';
 import 'package:jaspr_next/server.dart';
-
-import '../providers.dart';
 
 class TodosView extends StatelessComponent {
   const TodosView({super.key});

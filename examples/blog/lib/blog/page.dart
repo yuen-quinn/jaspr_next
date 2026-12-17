@@ -1,7 +1,6 @@
+import 'package:blog_example/components/post_list.dart';
+import 'package:blog_example/data.dart';
 import 'package:jaspr_next/server.dart';
-
-import '../components/post_list.dart';
-import '../data.dart';
 
 final page = PageModule(
   load: (ctx) async {

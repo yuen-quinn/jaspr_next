@@ -49,15 +49,15 @@ void main() {
           'analysis_options.yaml',
           'jaspr_next.config.dart',
           'bin/server.dart',
-          'app/layout.dart',
-          'app/page.dart',
-          'app/loading.dart',
-          'app/not_found.dart',
-          'app/error.dart',
-          'app/middleware.dart',
-          'app/about/page.dart',
-          'app/api/hello/route.dart',
-          'app/api/notes/route.dart',
+          'lib/layout.dart',
+          'lib/page.dart',
+          'lib/loading.dart',
+          'lib/not_found.dart',
+          'lib/error.dart',
+          'lib/middleware.dart',
+          'lib/about/page.dart',
+          'lib/api/hello/route.dart',
+          'lib/api/notes/route.dart',
           'lib/db.dart',
           'lib/models/note.dart',
           'lib/models/note.g.dart',
@@ -75,7 +75,7 @@ void main() {
           'Dockerfile',
           '.env.example',
           '.jaspr_next/routes.g.dart',
-          '.jaspr_next/route_paths.g.dart',
+          'lib/.jaspr_next/route_paths.g.dart',
           '.jaspr_next/i18n.g.dart',
         ]) {
           expect(
@@ -145,19 +145,19 @@ void main() {
         expect(routes, contains('loading:'));
 
         final paths = File(
-          p.join(target, '.jaspr_next', 'route_paths.g.dart'),
+          p.join(target, 'lib', '.jaspr_next', 'route_paths.g.dart'),
         ).readAsStringSync();
         expect(paths, contains("static const String about = '/about';"));
 
         final home = File(
-          p.join(target, 'app', 'page.dart'),
+          p.join(target, 'lib', 'page.dart'),
         ).readAsStringSync();
         expect(home, contains('package:my_app/providers.dart'));
         expect(home, contains('context.watch(greetingProvider)'));
         expect(home, contains('ctx.localizedPath(RoutePaths.about)'));
 
         final middleware = File(
-          p.join(target, 'app', 'middleware.dart'),
+          p.join(target, 'lib', 'middleware.dart'),
         ).readAsStringSync();
         expect(middleware, contains('MiddlewareModule'));
         expect(middleware, contains('NextResponse.next'));
@@ -238,7 +238,7 @@ void main() {
       final result = await createProject(target: target, force: true);
       expect(result.packageName, 'existing');
       expect(File(p.join(target, 'notes.txt')).existsSync(), isTrue);
-      expect(File(p.join(target, 'app', 'page.dart')).existsSync(), isTrue);
+      expect(File(p.join(target, 'lib', 'page.dart')).existsSync(), isTrue);
     });
 
     test('sanitizes invalid package names', () async {
@@ -256,7 +256,7 @@ void main() {
     test('reports a page.dart / route.dart conflict in one directory', () {
       final temp = Directory.systemTemp.createTempSync('nj_scan_');
       addTearDown(() => temp.deleteSync(recursive: true));
-      final dir = Directory(p.join(temp.path, 'app', 'conflict'))
+      final dir = Directory(p.join(temp.path, 'lib', 'conflict'))
         ..createSync(recursive: true);
       File(p.join(dir.path, 'page.dart')).writeAsStringSync('');
       File(p.join(dir.path, 'route.dart')).writeAsStringSync('');
@@ -267,7 +267,7 @@ void main() {
     test('reports missing module variables with the expected usage', () {
       final temp = Directory.systemTemp.createTempSync('nj_scan_');
       addTearDown(() => temp.deleteSync(recursive: true));
-      final app = Directory(p.join(temp.path, 'app'))
+      final app = Directory(p.join(temp.path, 'lib'))
         ..createSync(recursive: true);
       File(
         p.join(app.path, 'page.dart'),

@@ -26,24 +26,24 @@ void main() {
       () {
         final root = Directory.systemTemp.createTempSync('nj_scan_all_');
         addTearDown(() => root.deleteSync(recursive: true));
-        _write(root, 'app/layout.dart', 'final layout = 1;\n');
-        _write(root, 'app/page.dart', 'final page = 1;\n');
-        _write(root, 'app/loading.dart', 'final loading = 1;\n');
-        _write(root, 'app/error.dart', 'final error = 1;\n');
-        _write(root, 'app/not_found.dart', 'final notFound = 1;\n');
-        _write(root, 'app/middleware.dart', 'final middleware = 1;\n');
-        _write(root, 'app/blog/layout.dart', 'final layout = 1;\n');
-        _write(root, 'app/blog/loading.dart', 'final loading = 1;\n');
-        _write(root, 'app/blog/error.dart', 'final error = 1;\n');
-        _write(root, 'app/blog/not_found.dart', 'final notFound = 1;\n');
-        _write(root, 'app/blog/[slug]/page.dart', 'final page = 1;\n');
-        _write(root, 'app/blog/[slug]/error.dart', 'final error = 1;\n');
-        _write(root, 'app/blog/[slug]/not_found.dart', 'final notFound = 1;\n');
-        _write(root, 'app/(marketing)/about/page.dart', 'final page = 1;\n');
-        _write(root, 'app/(marketing)/about/error.dart', 'final error = 1;\n');
-        _write(root, 'app/api/hello/route.dart', 'final route = 1;\n');
-        _write(root, 'app/_private/page.dart', 'final page = 1;\n');
-        _write(root, 'app/.hidden/page.dart', 'final page = 1;\n');
+        _write(root, 'lib/layout.dart', 'final layout = 1;\n');
+        _write(root, 'lib/page.dart', 'final page = 1;\n');
+        _write(root, 'lib/loading.dart', 'final loading = 1;\n');
+        _write(root, 'lib/error.dart', 'final error = 1;\n');
+        _write(root, 'lib/not_found.dart', 'final notFound = 1;\n');
+        _write(root, 'lib/middleware.dart', 'final middleware = 1;\n');
+        _write(root, 'lib/blog/layout.dart', 'final layout = 1;\n');
+        _write(root, 'lib/blog/loading.dart', 'final loading = 1;\n');
+        _write(root, 'lib/blog/error.dart', 'final error = 1;\n');
+        _write(root, 'lib/blog/not_found.dart', 'final notFound = 1;\n');
+        _write(root, 'lib/blog/[slug]/page.dart', 'final page = 1;\n');
+        _write(root, 'lib/blog/[slug]/error.dart', 'final error = 1;\n');
+        _write(root, 'lib/blog/[slug]/not_found.dart', 'final notFound = 1;\n');
+        _write(root, 'lib/(marketing)/about/page.dart', 'final page = 1;\n');
+        _write(root, 'lib/(marketing)/about/error.dart', 'final error = 1;\n');
+        _write(root, 'lib/api/hello/route.dart', 'final route = 1;\n');
+        _write(root, 'lib/_private/page.dart', 'final page = 1;\n');
+        _write(root, 'lib/.hidden/page.dart', 'final page = 1;\n');
         _write(
           root,
           'lib/actions/todos.dart',
@@ -51,7 +51,7 @@ void main() {
         );
         _write(
           root,
-          'app/other.dart',
+          'lib/other.dart',
           '@jaspr_next.serverAction\nfinal other = 3;\n',
         );
 
@@ -62,10 +62,10 @@ void main() {
           '/blog/[slug]',
         ]);
         expect(scan.apis.map((api) => api.path), ['/api/hello']);
-        expect(scan.rootLayouts, [p.join(root.path, 'app', 'layout.dart')]);
-        expect(scan.globalError, p.join(root.path, 'app', 'error.dart'));
-        expect(scan.globalNotFound, p.join(root.path, 'app', 'not_found.dart'));
-        expect(scan.middleware, p.join(root.path, 'app', 'middleware.dart'));
+        expect(scan.rootLayouts, [p.join(root.path, 'lib', 'layout.dart')]);
+        expect(scan.globalError, p.join(root.path, 'lib', 'error.dart'));
+        expect(scan.globalNotFound, p.join(root.path, 'lib', 'not_found.dart'));
+        expect(scan.middleware, p.join(root.path, 'lib', 'middleware.dart'));
 
         final slug = scan.pages.firstWhere(
           (page) => page.path == '/blog/[slug]',
@@ -74,41 +74,41 @@ void main() {
           'layout.dart',
           'layout.dart',
         ]);
-        expect(slug.layoutFiles.first, p.join(root.path, 'app', 'layout.dart'));
+        expect(slug.layoutFiles.first, p.join(root.path, 'lib', 'layout.dart'));
         expect(
           slug.layoutFiles.last,
-          p.join(root.path, 'app', 'blog', 'layout.dart'),
+          p.join(root.path, 'lib', 'blog', 'layout.dart'),
         );
         expect(slug.errorFiles.map(p.dirname), [
-          p.join(root.path, 'app', 'blog', '[slug]'),
-          p.join(root.path, 'app', 'blog'),
-          p.join(root.path, 'app'),
+          p.join(root.path, 'lib', 'blog', '[slug]'),
+          p.join(root.path, 'lib', 'blog'),
+          p.join(root.path, 'lib'),
         ]);
         expect(slug.notFoundFiles.map(p.dirname), [
-          p.join(root.path, 'app', 'blog', '[slug]'),
-          p.join(root.path, 'app', 'blog'),
-          p.join(root.path, 'app'),
+          p.join(root.path, 'lib', 'blog', '[slug]'),
+          p.join(root.path, 'lib', 'blog'),
+          p.join(root.path, 'lib'),
         ]);
         expect(
           slug.loadingFile,
-          p.join(root.path, 'app', 'blog', 'loading.dart'),
+          p.join(root.path, 'lib', 'blog', 'loading.dart'),
         );
 
         final about = scan.pages.firstWhere((page) => page.path == '/about');
-        expect(about.layoutFiles, [p.join(root.path, 'app', 'layout.dart')]);
+        expect(about.layoutFiles, [p.join(root.path, 'lib', 'layout.dart')]);
         expect(about.errorFiles, [
-          p.join(root.path, 'app', '(marketing)', 'about', 'error.dart'),
-          p.join(root.path, 'app', 'error.dart'),
+          p.join(root.path, 'lib', '(marketing)', 'about', 'error.dart'),
+          p.join(root.path, 'lib', 'error.dart'),
         ]);
         expect(about.notFoundFiles, [
-          p.join(root.path, 'app', 'not_found.dart'),
+          p.join(root.path, 'lib', 'not_found.dart'),
         ]);
-        expect(about.loadingFile, p.join(root.path, 'app', 'loading.dart'));
+        expect(about.loadingFile, p.join(root.path, 'lib', 'loading.dart'));
 
         expect(scan.actions.map((action) => action.variableName), [
-          'other',
           'createTodo',
           'clear',
+          'other',
         ]);
       },
     );
@@ -117,7 +117,7 @@ void main() {
       'reports missing modules, syntax errors and misused action annotations',
       () {
         final missing = _tempProject();
-        _write(missing, 'app/page.dart', 'final wrong = 1;\n');
+        _write(missing, 'lib/page.dart', 'final wrong = 1;\n');
         expect(
           () => scanProject(missing.path),
           throwsA(
@@ -125,7 +125,7 @@ void main() {
               (error) => error.message,
               'message',
               allOf(
-                contains('app/page.dart'),
+                contains('lib/page.dart'),
                 contains('final page = PageModule(...)'),
               ),
             ),
@@ -133,20 +133,20 @@ void main() {
         );
 
         final syntax = _tempProject();
-        _write(syntax, 'app/page.dart', 'final page = ;\n');
+        _write(syntax, 'lib/page.dart', 'final page = ;\n');
         expect(
           () => scanProject(syntax.path),
           throwsA(
             isA<CodegenException>().having(
               (error) => error.message,
               'message',
-              startsWith('Syntax error in app/page.dart:'),
+              startsWith('Syntax error in lib/page.dart:'),
             ),
           ),
         );
 
         final actionFn = _tempProject();
-        _write(actionFn, 'app/page.dart', 'final page = 1;\n');
+        _write(actionFn, 'lib/page.dart', 'final page = 1;\n');
         _write(
           actionFn,
           'lib/actions/bad.dart',
@@ -182,17 +182,17 @@ void main() {
   group('generator', () {
     test('writes routes manifest and typed route path helpers', () {
       final root = _tempProject();
-      _write(root, 'app/layout.dart', 'final layout = 1;\n');
-      _write(root, 'app/page.dart', 'final page = 1;\n');
-      _write(root, 'app/loading.dart', 'final loading = 1;\n');
-      _write(root, 'app/error.dart', 'final error = 1;\n');
-      _write(root, 'app/not_found.dart', 'final notFound = 1;\n');
-      _write(root, 'app/middleware.dart', 'final middleware = 1;\n');
-      _write(root, 'app/about/page.dart', 'final page = 1;\n');
-      _write(root, 'app/blog/layout.dart', 'final layout = 1;\n');
-      _write(root, 'app/blog/[slug]/page.dart', 'final page = 1;\n');
-      _write(root, 'app/files/[...path]/page.dart', 'final page = 1;\n');
-      _write(root, 'app/api/hello/route.dart', 'final route = 1;\n');
+      _write(root, 'lib/layout.dart', 'final layout = 1;\n');
+      _write(root, 'lib/page.dart', 'final page = 1;\n');
+      _write(root, 'lib/loading.dart', 'final loading = 1;\n');
+      _write(root, 'lib/error.dart', 'final error = 1;\n');
+      _write(root, 'lib/not_found.dart', 'final notFound = 1;\n');
+      _write(root, 'lib/middleware.dart', 'final middleware = 1;\n');
+      _write(root, 'lib/about/page.dart', 'final page = 1;\n');
+      _write(root, 'lib/blog/layout.dart', 'final layout = 1;\n');
+      _write(root, 'lib/blog/[slug]/page.dart', 'final page = 1;\n');
+      _write(root, 'lib/files/[...path]/page.dart', 'final page = 1;\n');
+      _write(root, 'lib/api/hello/route.dart', 'final route = 1;\n');
       _write(
         root,
         'lib/actions/todos.dart',
@@ -222,7 +222,7 @@ void main() {
       expect(routes, contains('globalNotFound: _r'));
 
       final paths = File(
-        p.join(root.path, '.jaspr_next', 'route_paths.g.dart'),
+        p.join(root.path, 'lib', '.jaspr_next', 'route_paths.g.dart'),
       ).readAsStringSync();
       expect(paths, contains("static const String home = '/';"));
       expect(paths, contains("static const String about = '/about';"));
@@ -244,11 +244,11 @@ void main() {
       'encodes helper names for keywords, digits and duplicate collisions',
       () {
         final root = _tempProject();
-        _write(root, 'app/page.dart', 'final page = 1;\n');
-        _write(root, 'app/class/page.dart', 'final page = 1;\n');
-        _write(root, 'app/2026-demo/page.dart', 'final page = 1;\n');
-        _write(root, 'app/my-post/page.dart', 'final page = 1;\n');
-        _write(root, 'app/files/[...path]/page.dart', 'final page = 1;\n');
+        _write(root, 'lib/page.dart', 'final page = 1;\n');
+        _write(root, 'lib/class/page.dart', 'final page = 1;\n');
+        _write(root, 'lib/2026-demo/page.dart', 'final page = 1;\n');
+        _write(root, 'lib/my-post/page.dart', 'final page = 1;\n');
+        _write(root, 'lib/files/[...path]/page.dart', 'final page = 1;\n');
         final paths = generateProject(scanProject(root.path))
             .firstWhere((file) => file.path.endsWith('route_paths.g.dart'))
             .content;
@@ -266,8 +266,8 @@ void main() {
         );
 
         final duplicate = _tempProject();
-        _write(duplicate, 'app/a-b/page.dart', 'final page = 1;\n');
-        _write(duplicate, 'app/a_b/page.dart', 'final page = 1;\n');
+        _write(duplicate, 'lib/a-b/page.dart', 'final page = 1;\n');
+        _write(duplicate, 'lib/a_b/page.dart', 'final page = 1;\n');
         expect(
           () => generateProject(scanProject(duplicate.path)),
           throwsA(
@@ -284,7 +284,7 @@ void main() {
     test('requires jaspr_next.config.dart', () {
       final root = Directory.systemTemp.createTempSync('nj_no_config_');
       addTearDown(() => root.deleteSync(recursive: true));
-      _write(root, 'app/page.dart', 'final page = 1;\n');
+      _write(root, 'lib/page.dart', 'final page = 1;\n');
       expect(
         () => generateProject(scanProject(root.path)),
         throwsA(
@@ -301,7 +301,7 @@ void main() {
   group('i18n catalogs', () {
     test('scans nested JSON, flattens keys and reports missing translations', () {
       final root = _tempProject();
-      _write(root, 'app/page.dart', 'final page = 1;\n');
+      _write(root, 'lib/page.dart', 'final page = 1;\n');
       _write(
         root,
         'i18n/en.json',
@@ -342,7 +342,7 @@ void main() {
 
     test('rejects invalid JSON and non-object catalogs', () {
       final invalid = _tempProject();
-      _write(invalid, 'app/page.dart', 'final page = 1;\n');
+      _write(invalid, 'lib/page.dart', 'final page = 1;\n');
       _write(invalid, 'i18n/en.json', '{not json');
       expect(
         () => scanProject(invalid.path),
@@ -356,7 +356,7 @@ void main() {
       );
 
       final list = _tempProject();
-      _write(list, 'app/page.dart', 'final page = 1;\n');
+      _write(list, 'lib/page.dart', 'final page = 1;\n');
       _write(list, 'i18n/en.json', '[]');
       expect(
         () => scanProject(list.path),

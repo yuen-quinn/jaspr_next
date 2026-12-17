@@ -28,13 +28,20 @@ List<GeneratedFile> generateProject(ScanResult scan) {
   }
   final genDir = p.join(scan.root, generatedDirName);
   Directory(genDir).createSync(recursive: true);
+  final libDir = p.join(scan.root, 'lib');
+  final appDir = p.normalize(scan.appDir);
+  final routesInLib = p.equals(appDir, libDir) || p.isWithin(libDir, appDir);
+  // Files under lib/ cannot import relatively from the project root, so when
+  // routes live inside lib/ the helper must be generated inside lib/ as well.
+  final routePathsDir = routesInLib ? p.join(appDir, generatedDirName) : genDir;
   final files = [
     GeneratedFile(p.join(genDir, 'routes.g.dart'), _generateRoutes(scan, genDir)),
-    GeneratedFile(p.join(genDir, 'route_paths.g.dart'), _generateRoutePaths(scan)),
+    GeneratedFile(p.join(routePathsDir, 'route_paths.g.dart'), _generateRoutePaths(scan)),
     if (scan.i18n != null)
       GeneratedFile(p.join(genDir, 'i18n.g.dart'), _generateI18n(scan.i18n!)),
   ];
   for (final file in files) {
+    File(file.path).parent.createSync(recursive: true);
     File(file.path).writeAsStringSync(file.content);
   }
   return files;

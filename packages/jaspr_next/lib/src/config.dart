@@ -59,7 +59,7 @@ class JasprNextConfig {
   final I18nConfig? i18n;
 
   const JasprNextConfig({
-    this.appDir = 'app',
+    this.appDir = 'lib',
     this.port = 8080,
     this.trailingSlash = false,
     this.webDir = 'web',
