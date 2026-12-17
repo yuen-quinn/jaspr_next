@@ -1,0 +1,102 @@
+{
+  "tables": {
+    "public.posts": {
+      "name": "posts",
+      "schema": "public",
+      "columns": [
+        {
+          "name": "id",
+          "sql_type": "bigint",
+          "nullable": false,
+          "primary_key": true,
+          "unique": false,
+          "auto_increment": false
+        },
+        {
+          "name": "slug",
+          "sql_type": "varchar(200)",
+          "nullable": false,
+          "primary_key": false,
+          "unique": true,
+          "auto_increment": false
+        },
+        {
+          "name": "title",
+          "sql_type": "varchar(200)",
+          "nullable": false,
+          "primary_key": false,
+          "unique": false,
+          "auto_increment": false
+        },
+        {
+          "name": "summary",
+          "sql_type": "varchar(500)",
+          "nullable": false,
+          "primary_key": false,
+          "unique": false,
+          "auto_increment": false
+        },
+        {
+          "name": "body",
+          "sql_type": "text",
+          "nullable": false,
+          "primary_key": false,
+          "unique": false,
+          "auto_increment": false
+        },
+        {
+          "name": "created_at",
+          "sql_type": "timestamptz",
+          "nullable": false,
+          "primary_key": false,
+          "unique": false,
+          "auto_increment": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ]
+    },
+    "public.todos": {
+      "name": "todos",
+      "schema": "public",
+      "columns": [
+        {
+          "name": "id",
+          "sql_type": "bigint",
+          "nullable": false,
+          "primary_key": true,
+          "unique": false,
+          "auto_increment": false
+        },
+        {
+          "name": "title",
+          "sql_type": "varchar(300)",
+          "nullable": false,
+          "primary_key": false,
+          "unique": false,
+          "auto_increment": false
+        },
+        {
+          "name": "done",
+          "sql_type": "boolean",
+          "nullable": false,
+          "primary_key": false,
+          "unique": false,
+          "auto_increment": false
+        },
+        {
+          "name": "created_at",
+          "sql_type": "timestamptz",
+          "nullable": false,
+          "primary_key": false,
+          "unique": false,
+          "auto_increment": false
+        }
+      ],
+      "primary_key": [
+        "id"
+      ]
+    }
+  }
+}

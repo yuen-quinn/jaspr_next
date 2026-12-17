@@ -305,6 +305,11 @@ _FnCommand _buildCommand() => _FnCommand(
   'build',
   'Generate code, compile the server executable and copy assets.',
   appDirOption: true,
+  configure: (parser) => parser.addFlag(
+    'skip-prerender',
+    help: 'Skip prerendering (useful in Docker/CI builds without database access).',
+    negatable: false,
+  ),
   run: (args) async {
     final root = _root(args);
     generateProject(scanProject(root, appDir: args['app-dir'] as String));
@@ -331,36 +336,40 @@ _FnCommand _buildCommand() => _FnCommand(
     if (webDirectory.existsSync()) {
       _copyDirectory(webDirectory, Directory(p.join(buildDir.path, 'web')));
     }
-    stdout.writeln('[jaspr_next] Prerendering...');
-    final prerender = await Process.start(
-      output,
-      const [],
-      workingDirectory: root,
-      environment: {
-        ..._projectEnv(root, dev: false, log: true),
-        'JASPR_NEXT_PRERENDER_OUT': p.join(buildDir.path, 'static'),
-      },
-      includeParentEnvironment: false,
-    );
-    final outBuffer = StringBuffer(), errBuffer = StringBuffer();
-    prerender.stdout.transform(utf8.decoder).listen(outBuffer.write);
-    prerender.stderr.transform(utf8.decoder).listen(errBuffer.write);
-    int prerenderCode;
-    try {
-      prerenderCode = await prerender.exitCode.timeout(const Duration(seconds: 60));
-    } on TimeoutException {
-      prerender.kill(ProcessSignal.sigkill);
-      stderr.writeln(
-        '[jaspr_next] Prerender timed out. Make sure bin/server.dart calls startJasprNext(...) '
-        'so it can run in prerender mode.',
+    if (args['skip-prerender'] as bool) {
+      stdout.writeln('[jaspr_next] Skipping prerender (--skip-prerender).');
+    } else {
+      stdout.writeln('[jaspr_next] Prerendering...');
+      final prerender = await Process.start(
+        output,
+        const [],
+        workingDirectory: root,
+        environment: {
+          ..._projectEnv(root, dev: false, log: true),
+          'JASPR_NEXT_PRERENDER_OUT': p.join(buildDir.path, 'static'),
+        },
+        includeParentEnvironment: false,
       );
-      return 1;
-    }
-    if (outBuffer.isNotEmpty) stdout.write(outBuffer);
-    if (errBuffer.isNotEmpty) stderr.write(errBuffer);
-    if (prerenderCode != 0) {
-      stderr.writeln('[jaspr_next] Prerender failed (exit $prerenderCode).');
-      return prerenderCode;
+      final outBuffer = StringBuffer(), errBuffer = StringBuffer();
+      prerender.stdout.transform(utf8.decoder).listen(outBuffer.write);
+      prerender.stderr.transform(utf8.decoder).listen(errBuffer.write);
+      int prerenderCode;
+      try {
+        prerenderCode = await prerender.exitCode.timeout(const Duration(seconds: 60));
+      } on TimeoutException {
+        prerender.kill(ProcessSignal.sigkill);
+        stderr.writeln(
+          '[jaspr_next] Prerender timed out. Make sure bin/server.dart calls startJasprNext(...) '
+          'so it can run in prerender mode.',
+        );
+        return 1;
+      }
+      if (outBuffer.isNotEmpty) stdout.write(outBuffer);
+      if (errBuffer.isNotEmpty) stderr.write(errBuffer);
+      if (prerenderCode != 0) {
+        stderr.writeln('[jaspr_next] Prerender failed (exit $prerenderCode).');
+        return prerenderCode;
+      }
     }
     stdout
       ..writeln('[jaspr_next] Build complete: ${p.relative(buildDir.path, from: root)}')

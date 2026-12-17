@@ -106,6 +106,8 @@ Future<CreateResult> createProject({
     'test/app_test.dart': _testTemplate(packageName),
     'README.md': _readmeTemplate(packageName),
     '.gitignore': _gitignoreTemplate,
+    '.dockerignore': _dockerignoreTemplate,
+    'Dockerfile': _dockerfileTemplate,
     '.env.example': _envExampleTemplate,
   };
   for (final entry in files.entries) {
@@ -1192,6 +1194,10 @@ dart run jaspr_next_cli dev          # http://localhost:8080
 dart run jaspr_next_cli tailwind     # compile web/styles.tw.css -> web/styles.css
 dart run jaspr_next_cli build        # native executable + prerendered pages
 dart run jaspr_next_cli start
+
+# Docker deployment
+docker build -t $packageName .
+docker run -p 8080:8080 -e DATABASE_URL=postgresql://postgres:postgres@host:5432/postgres?sslmode=disable -e NJ_ORM_NODE_ID=1 $packageName
 ```
 
 `bin/server.dart` is the jaspr_next backend adapter entrypoint (`jaspr_next dev/build/start`); `lib/main.server.dart` is the standard Jaspr entrypoint for `jaspr serve`; `lib/db.dart` is also the database CLI entry (`jaspr_next db ...`).
@@ -1211,6 +1217,7 @@ dart run jaspr_next_cli start
 - `.env.example` — copy to `.env`; loaded by `jaspr_next_env` (shell env vars win)
 - `web/styles.tw.css` — Tailwind input
 - `tailwind.config.js` — scans `app/`, `lib/`, `web/`
+- `Dockerfile` / `.dockerignore` — multi-stage build producing the `server` and `db` executables (built with `--skip-prerender`)
 ''';
 
 const _envExampleTemplate = '''
@@ -1220,6 +1227,67 @@ DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres?sslmode=disable
 PORT=8080
 # Set to false to disable debug output.
 JASPR_NEXT_DEBUG=true
+''';
+
+const _dockerfileTemplate = r'''
+# syntax=docker/dockerfile:1
+
+FROM dart:stable AS build
+
+# Install git (for git dependencies), CA certificates, curl and the Tailwind CLI.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl git \
+    && rm -rf /var/lib/apt/lists/* \
+    && case "$(dpkg --print-architecture)" in \
+         amd64) TW_ARCH=x64 ;; \
+         arm64) TW_ARCH=arm64 ;; \
+         *) echo "Unsupported architecture: $(dpkg --print-architecture)" >&2; exit 1 ;; \
+       esac \
+    && curl -fsSL "https://github.com/tailwindlabs/tailwindcss/releases/latest/download/tailwindcss-linux-${TW_ARCH}" \
+       -o /usr/local/bin/tailwindcss \
+    && chmod +x /usr/local/bin/tailwindcss
+
+WORKDIR /app
+
+COPY . .
+
+RUN dart pub get
+
+# Prerendering needs database access; skip it so the image builds without a database.
+RUN dart run jaspr_next_cli build --skip-prerender
+
+# Database CLI (e.g. `./db migrate`) for running migrations in the container.
+RUN dart compile exe lib/db.dart -o build/jaspr_next/db
+
+FROM scratch
+
+# Copy the runtime libraries required by compiled Dart executables.
+COPY --from=build /runtime/ /
+COPY --from=build /app/build/jaspr_next/ /app/
+
+WORKDIR /app
+
+ENV PORT=8080
+ENV JASPR_NEXT_DEBUG=false
+
+EXPOSE 8080
+
+CMD ["./server"]
+''';
+
+const _dockerignoreTemplate = r'''
+.dart_tool/
+.jaspr_next/
+build/
+coverage/
+*.dill
+.git/
+.gitignore
+
+# Local environment files
+.env
+.env.*
+!.env.example
 ''';
 
 const _gitignoreTemplate = '''

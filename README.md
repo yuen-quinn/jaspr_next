@@ -33,6 +33,7 @@ Without `--framework-path` the scaffold uses GitHub git dependencies (`https://g
 - `jaspr_next_orm` dependency, `jaspr_next_orm_codegen` + `build_runner` dev dependencies, `jaspr_riverpod: ^0.5.0-beta-1`
 - the standard latest Jaspr project files from `jaspr create`: `analysis_options.yaml` (`lints` + `jaspr_lints`), `lib/main.server.dart`, `lib/main.client.dart` (+ `.options.dart`), `lib/app.dart`, `lib/pages/*`, `lib/components/*`, `lib/constants/theme.dart`, `web/favicon.ico`, `web/images/logo.svg`, and `jaspr: mode: server / styles: standalone` in `pubspec.yaml` (latest `jaspr: ^0.24.0-beta.3`, `jaspr_router`, `jaspr_builder`, `build_web_compilers`, `lints`)
 - `web/styles.tw.css`, `tailwind.config.js` scanning `app/`, `lib/`, `web/`
+- `Dockerfile` and `.dockerignore` (multi-stage `dart:stable` -> `scratch` build producing `build/jaspr_next/server` and `db`)
 - `bin/server.dart` boots the jaspr_next backend adapter via `orm.serveWithOrm(...)`; `jaspr_next.config.dart`, tests and README
 - pre-generated `.jaspr_next/routes.g.dart` + `route_paths.g.dart`
 
@@ -56,6 +57,13 @@ dart run jaspr_next_cli build      # native executable + prerendered pages in bu
 dart run jaspr_next_cli start      # run the built server
 dart run jaspr_next_cli routes     # print route/action table
 dart run jaspr_next_cli tailwind   # compile web/*.tw.css with the tailwindcss CLI
+```
+
+Docker deployment (blog example, PostgreSQL included):
+
+```bash
+docker build -t jaspr-next-blog .        # builds examples/blog without prerender
+docker compose up -d --build             # postgres + migrate + app on :8080
 ```
 
 The project needs a `jaspr_next.config.dart` at the root and a `bin/server.dart`:

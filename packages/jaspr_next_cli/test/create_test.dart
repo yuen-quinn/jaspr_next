@@ -79,6 +79,8 @@ void main() {
           'test/app_test.dart',
           'README.md',
           '.gitignore',
+          '.dockerignore',
+          'Dockerfile',
           '.env.example',
           '.jaspr_next/routes.g.dart',
           '.jaspr_next/route_paths.g.dart',
@@ -161,6 +163,13 @@ void main() {
         expect(db, contains('DATABASE_URL'));
         expect(db, contains('jaspr_next_env'));
         expect(db, contains('orm.runCli(args)'));
+        final dockerfile = File(
+          p.join(target, 'Dockerfile'),
+        ).readAsStringSync();
+        expect(dockerfile, contains('FROM dart:stable AS build'));
+        expect(dockerfile, contains('FROM scratch'));
+        expect(dockerfile, contains('jaspr_next_cli build --skip-prerender'));
+        expect(dockerfile, contains('CMD ["./server"]'));
         final envExample = File(
           p.join(target, '.env.example'),
         ).readAsStringSync();

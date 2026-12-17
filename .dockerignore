@@ -1,0 +1,23 @@
+.git
+.gitignore
+.github
+.vscode
+.idea
+
+# Local Dart / build outputs
+**/.dart_tool
+**/.packages
+**/.jaspr_next
+**/build
+**/coverage
+**/*.dill
+
+# Local environment files
+**/.env
+**/.env.*
+!**/.env.example
+
+# Documentation and unrelated examples
+docs
+examples/orm_basic
+.ccweb-browser

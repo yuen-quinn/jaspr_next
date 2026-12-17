@@ -71,7 +71,7 @@ dart run jaspr_next_cli dev
   - 依赖 `jaspr_next_env`、`jaspr_next_orm`、`jaspr: ^0.24.0-beta.3`、`jaspr_router: ^0.10.0-beta.3`、`jaspr_riverpod: ^0.5.0-beta-1`，开发依赖 `jaspr_next_orm_codegen`、`build_runner`、`build_web_compilers`、`jaspr_builder`、`lints`
   - 与最新 `jaspr create` 对齐的标准 Jaspr 项目文件：`analysis_options.yaml`（`lints` + `jaspr_lints`）、`lib/main.server.dart`、`lib/main.client.dart`（及 `.options.dart`）、`lib/app.dart`、`lib/pages/*`、`lib/components/*`、`lib/constants/theme.dart`、`web/favicon.ico`、`web/images/logo.svg`，以及 `pubspec.yaml` 中的 `jaspr: mode: server / styles: standalone`
   - `web/styles.tw.css`、`tailwind.config.js`（扫描 `app/`、`lib/`、`web/`）
-  - `bin/server.dart`（通过 `orm.serveWithOrm(...)` 启动 jaspr_next 后端适配器）、`jaspr_next.config.dart`（读取 `PORT` / `JASPR_NEXT_DEBUG`）、`.env.example`、测试和 README
+  - `bin/server.dart`（通过 `orm.serveWithOrm(...)` 启动 jaspr_next 后端适配器）、`jaspr_next.config.dart`（读取 `PORT` / `JASPR_NEXT_DEBUG`）、`Dockerfile` / `.dockerignore`、`.env.example`、测试和 README
   - 预生成的 `.jaspr_next/routes.g.dart` 与 `route_paths.g.dart`
 
 运行示例应用：
@@ -104,7 +104,7 @@ dart run jaspr_next_cli tailwind  # 使用 tailwindcss CLI 编译 web/*.tw.css
 | `codegen` | 扫描 `app/` 和 action 文件，生成 `.jaspr_next/*.g.dart` | `--root <dir>`、`--app-dir <dir>` |
 | `routes` | 不生成文件，直接打印页面、API 与 actions 表 | `--root`、`--app-dir` |
 | `dev` | 生成代码、启动服务器并在 Dart 文件变更时重新生成/重启 | `--root`、`--app-dir` |
-| `build` | 生成代码、编译 `bin/server.dart` 为 `build/jaspr_next/server`、复制 `web/`、执行预渲染 | `--root`、`--app-dir` |
+| `build` | 生成代码、编译 `bin/server.dart` 为 `build/jaspr_next/server`、复制 `web/`、执行预渲染 | `--root`、`--app-dir`、`--skip-prerender` |
 | `start` | 运行 `build/jaspr_next/server`（工作目录为构建目录） | `--root` |
 | `tailwind` | 调用 `tailwindcss` CLI 编译 `web/*.tw.css` 输出到 `web/*.css` | `--root`、`--app-dir` |
 | `db <subcmd>` | 转发给项目中的 `lib/db.dart`（`generate` / `migrate` / `rollback` / `status` / `reset`） | `--force`、`--dry-run`、`--allow-destructive`、`--steps=N` |
@@ -114,6 +114,7 @@ dart run jaspr_next_cli tailwind  # 使用 tailwindcss CLI 编译 web/*.tw.css
 - `dev` 会把 `bin/server.dart` 预编译为 kernel 快照 `.jaspr_next/dev_server.dill`，以加快重启；它监视 `app/`、`lib/` 以及根目录的 `jaspr_next.config.dart`。
 - `dev` 和 `build` 会自动执行 Tailwind 步骤；`dev` 在文件变化时也会重新构建。若缺少 `tailwindcss` CLI，该步骤打印警告并跳过；若没有 `.tw.css` 文件则为空操作。
 - `build` 会以 `JASPR_NEXT_PRERENDER_OUT=<build>/static` 运行一次编译后的服务器来完成预渲染，超时时间为 60 秒。因此 `bin/server.dart` 必须调用 `startJasprNext(...)` 或 `orm.serveWithOrm(...)`。
+- `build --skip-prerender` 跳过预渲染步骤，适用于 Docker/CI 等构建阶段无法连接数据库的场景（预渲染页面在运行时会回退为动态 SSR）。
 - 代码生成错误（`CodegenException`）会打印 `[jaspr_next] ...` 并以非零状态码退出。
 
 ---
@@ -782,6 +783,37 @@ dart run jaspr_next_cli start
 - 生产环境建议设置 `config.debug = false`；ORM 生产环境需要 `NJ_ORM_NODE_ID`。
 
 `jaspr_next start` 以 `build/jaspr_next` 为工作目录运行 `server`；也可直接运行该可执行文件。
+
+### Docker 部署
+
+仓库根目录提供 `Dockerfile`、`.dockerignore` 与 `docker-compose.yml`，用于部署 `examples/blog`（构建上下文必须是仓库根目录，因为示例使用本地 `path` 依赖）：
+
+```bash
+docker build -t jaspr-next-blog .
+docker run -p 8080:8080 \
+  -e DATABASE_URL=postgresql://postgres:postgres@host:5432/jaspr_next?sslmode=disable \
+  -e NJ_ORM_NODE_ID=1 \
+  jaspr-next-blog
+```
+
+或者直接使用 Compose（包含 PostgreSQL、一次性 `migrate` 服务和 `app` 服务）：
+
+```bash
+docker compose up -d --build
+docker compose logs app
+```
+
+Dockerfile 采用与官方 Jaspr 模板一致的多阶段构建：
+
+1. `dart:stable` 构建阶段安装 `tailwindcss` standalone CLI，执行 `dart pub get` 和 `dart run jaspr_next_cli build --skip-prerender`，并把 `lib/db.dart` 编译为 `build/jaspr_next/db`；
+2. `scratch` 运行阶段复制 `/runtime/` 与 `build/jaspr_next/`，工作目录 `/app`，暴露 `8080`，默认 `JASPR_NEXT_DEBUG=false`，启动 `./server`。
+
+说明：
+
+- 构建阶段默认跳过预渲染（`--skip-prerender`），因为预渲染会打开 ORM 连接并可能查询数据库；运行时预渲染路由会回退为动态 SSR。
+- 镜像内同时包含 `db` 可执行文件（由 `lib/db.dart` 编译），Compose 用它执行 `./db migrate`；`examples/blog` 已预置 `lib/orm/migrations/` 迁移。
+- 生产环境需要提供 `DATABASE_URL` 与 `NJ_ORM_NODE_ID`（雪花 ID 节点号，多实例部署时每个实例需不同）；示例应用在 `lib/db.dart` 中已配置 `SnowflakeConfig(nodeId: 4)`。
+- `jaspr_next create` 生成的脚手架同样包含 `Dockerfile` 与 `.dockerignore`，使用 GitHub git 依赖（构建阶段会安装 `git`），可直接 `docker build -t <app> .`。
 
 ---
 
