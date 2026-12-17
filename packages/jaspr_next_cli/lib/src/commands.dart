@@ -61,7 +61,7 @@ final class _FnCommand extends Command<int> {
       argParser.addOption('root', help: 'Project root directory.', defaultsTo: '.');
     }
     if (appDirOption) {
-      argParser.addOption('app-dir', help: 'Directory containing routes.', defaultsTo: 'lib');
+      argParser.addOption('app-dir', help: 'Directory containing routes.', defaultsTo: 'lib/app');
     }
     configure?.call(argParser);
   }
@@ -81,7 +81,6 @@ String _root(ArgResults args) => p.normalize(p.absolute(args['root'] as String))
 _FnCommand _dbCommand() => _FnCommand(
   'db',
   'Run lib/db.dart commands: generate, migrate, rollback, status, reset.',
-  appDirOption: true,
   configure: (parser) => parser
     ..addFlag('force', help: 'Forward --force to db.dart.', negatable: false)
     ..addFlag('dry-run', help: 'Forward --dry-run to db.dart.', negatable: false)
@@ -100,10 +99,9 @@ _FnCommand _dbCommand() => _FnCommand(
       return 64;
     }
     final root = _root(args);
-    final appDir = args['app-dir'] as String;
-    final dbFile = p.join(root, appDir, 'db.dart');
+    final dbFile = p.join(root, 'lib', 'db.dart');
     if (!File(dbFile).existsSync()) {
-      stderr.writeln('[jaspr_next] Missing $appDir/db.dart.');
+      stderr.writeln('[jaspr_next] Missing lib/db.dart.');
       return 1;
     }
     final result = await Process.run(

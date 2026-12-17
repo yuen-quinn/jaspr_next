@@ -34,6 +34,8 @@ class HeaderRule {
 }
 
 class JasprNextConfig {
+  /// Directory containing the file-system routes (Next.js-style `app/` root),
+  /// relative to the project root. Defaults to `lib/app`.
   final String appDir;
   final int port;
   final bool trailingSlash;
@@ -59,7 +61,7 @@ class JasprNextConfig {
   final I18nConfig? i18n;
 
   const JasprNextConfig({
-    this.appDir = 'lib',
+    this.appDir = 'lib/app',
     this.port = 8080,
     this.trailingSlash = false,
     this.webDir = 'web',

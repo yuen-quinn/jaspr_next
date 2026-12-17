@@ -1,0 +1,9 @@
+.dart_tool/
+build/
+.jaspr_next/
+web/styles.css
+
+# Local environment
+.env
+.env.*
+!.env.example

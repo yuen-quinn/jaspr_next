@@ -13,9 +13,9 @@ const _errorUsage = 'final error = ErrorModule(...);';
 const _notFoundUsage = 'final notFound = NotFoundModule(...);';
 const _loadingUsage = 'final loading = LoadingModule(() => ...);';
 
-/// Scans the configured route directory (default `lib/`) and action files,
+/// Scans the configured route directory (default `lib/app`) and action files,
 /// returning the route model.
-ScanResult scanProject(String root, {String appDir = 'lib'}) {
+ScanResult scanProject(String root, {String appDir = 'lib/app'}) {
   final resolvedRoot = p.normalize(p.absolute(root));
   final appDirectory = Directory(p.join(resolvedRoot, appDir));
   if (!appDirectory.existsSync()) {
@@ -86,6 +86,22 @@ ScanResult scanProject(String root, {String appDir = 'lib'}) {
     return exists(path) ? found(path, name, usage) : null;
   }
 
+  // Next.js keeps middleware at the project root (or `src/` root when using
+  // `src/app`), alongside the app directory rather than inside it. Fall back to
+  // the app directory itself for legacy single-root layouts (appDir = 'lib').
+  final middlewareCandidates = [
+    p.join(p.dirname(appRoot), 'middleware.dart'),
+    p.join(appRoot, 'middleware.dart'),
+  ];
+  final middlewarePath = middlewareCandidates.firstWhere(exists, orElse: () => '');
+  final middleware = middlewarePath.isEmpty
+      ? null
+      : found(
+          middlewarePath,
+          'middleware',
+          'final middleware = MiddlewareModule(...);',
+        );
+
   return ScanResult(
     root: resolvedRoot,
     appDir: appDirectory.path,
@@ -96,11 +112,7 @@ ScanResult scanProject(String root, {String appDir = 'lib'}) {
     rootLayouts: [if (exists(rootLayout)) found(rootLayout, 'layout', _layoutUsage)],
     globalError: rootSpecial('error.dart', 'error', _errorUsage),
     globalNotFound: rootSpecial('not_found.dart', 'notFound', _notFoundUsage),
-    middleware: rootSpecial(
-      'middleware.dart',
-      'middleware',
-      'final middleware = MiddlewareModule(...);',
-    ),
+    middleware: middleware,
   );
 }
 
@@ -217,8 +229,15 @@ List<ScannedAction> _scanActions(_FileParser parser, String root, Directory appD
     }
   }
 
-  collect(appDirectory);
-  collect(Directory(p.join(root, 'lib', 'actions')));
+  final libDirectory = Directory(p.join(root, 'lib'));
+  final appPath = p.normalize(appDirectory.path);
+  final libPath = p.normalize(libDirectory.path);
+  if (p.equals(appPath, libPath) || p.isWithin(libPath, appPath)) {
+    collect(libDirectory);
+  } else {
+    collect(appDirectory);
+    collect(Directory(p.join(libPath, 'actions')));
+  }
   final actions = <ScannedAction>[];
   for (final file in files) {
     for (final declaration in parser.unit(file).declarations) {

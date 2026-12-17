@@ -63,14 +63,14 @@ dart run jaspr_next_cli dev
 - 不传 `--framework-path` 时，脚手架使用 GitHub git 依赖：`https://github.com/yuen-quinn/jaspr_next.git`（`ref: main`，`path: packages/jaspr_next*`）。传 `--framework-path` 时本地开发仍使用 path 依赖，同时生成 `pubspec_overrides.docker.yaml`：Docker 构建时 Dockerfile 会把它复制为 `pubspec_overrides.yaml`，改为从框架仓库的 git remote 和生成时的分支拉取框架包（本地 path 在 Docker 构建上下文之外不可见）。
 - `create` 拒绝写入非空目录，除非传入 `--force`。
 - 目录名会被规范化为合法的 Dart 包名；生成失败时会报告冲突或缺失的模块变量。
-- 生成内容：
-  - `lib/` 下的页面（`page.dart`、`layout.dart`、`loading.dart`、`error.dart`、`not_found.dart`、`about/page.dart`）
-  - API 路由 `api/hello/route.dart` 与 ORM 驱动的 `api/notes/route.dart`
-  - `lib/middleware.dart`：Next.js 风格中间件（`NextResponse.next/redirect`、响应头、cookie、matcher）
-  - `lib/db.dart`（通过 `jaspr_next_env` 的 `env('DATABASE_URL')` 读取配置、缓存标签，同时是 `jaspr_next db ...` 的数据库 CLI 入口）、`lib/models/note.dart` + 预生成 `note.g.dart`
+- 生成内容（`create` 直接复制仓库中的 `examples/blog` 模板，并重写包名、依赖和 Docker overrides）：
+  - `lib/app/` 下的路由树（`page.dart`、`layout.dart`、`loading.dart`、`error.dart`、`not_found.dart`、blog/todos 路由、`(marketing)/about/page.dart`）
+  - API 路由 `lib/app/api/posts/route.dart` 与 `lib/app/api/posts/[id]/route.dart`
+  - `lib/middleware.dart`：Next.js 风格中间件（`NextResponse.next/redirect`、响应头、cookie、matcher），与 `lib/app/` 同级
+  - `lib/db.dart`（通过 `jaspr_next_env` 的 `env('DATABASE_URL')` 读取配置、缓存标签，同时是 `jaspr_next db ...` 的数据库 CLI 入口）、`lib/models/post.dart` / `todo.dart` + 预生成的 `.g.dart`、`lib/data.dart` 仓库类、`lib/actions/todos.dart`
   - `lib/providers.dart`：使用 `requestContextProvider` 的 Riverpod provider
   - 依赖 `jaspr_next_env`、`jaspr_next_orm`、`jaspr: ^0.24.0-beta.3`、`jaspr_riverpod: ^0.5.0-beta-1`，开发依赖 `jaspr_next_orm_codegen`、`build_runner`、`lints`
-  - 标准 Jaspr 项目文件：`analysis_options.yaml`（`lints` + `jaspr_lints`）、`web/favicon.ico`、`web/images/logo.svg`，以及 `pubspec.yaml` 中的 `jaspr: mode: server / styles: standalone`
+  - 标准 Jaspr 项目文件：`analysis_options.yaml`、`web/favicon.ico`、`web/images/logo.svg`，以及 `pubspec.yaml` 中的 `jaspr: mode: server / styles: standalone`
   - `web/styles.tw.css`、`tailwind.config.js`（扫描 `lib/`、`web/`）
   - `bin/server.dart`（通过 `orm.serveWithOrm(...)` 启动 jaspr_next 后端适配器）、`jaspr_next.config.dart`（读取 `PORT` / `JASPR_NEXT_DEBUG`）、`Dockerfile` / `.dockerignore`、`.env.example`、测试和 README
   - 预生成的 `.jaspr_next/routes.g.dart` 与 `lib/.jaspr_next/route_paths.g.dart`
@@ -82,7 +82,7 @@ cd examples/blog
 # 示例使用 PostgreSQL 存储 posts / todos（DATABASE_URL 或 TEST_DATABASE_URL，默认本地夹具 127.0.0.1:55432/nj_orm_test）
 cp .env.example .env              # 可选：复制后修改 DATABASE_URL / PORT，由 jaspr_next_env 自动加载
 dart pub get
-dart run jaspr_next_cli codegen   # 扫描 lib/ 与 action 文件 -> .jaspr_next/routes.g.dart
+dart run jaspr_next_cli codegen   # 扫描 lib/app/ 与 action 文件 -> .jaspr_next/routes.g.dart
 dart run jaspr_next_cli db generate
 dart run jaspr_next_cli db migrate
 dart test
@@ -102,13 +102,13 @@ dart run jaspr_next_cli tailwind  # 使用 tailwindcss CLI 编译 web/*.tw.css
 | 命令 | 说明 | 常用参数 |
 | --- | --- | --- |
 | `create <dir>` | 创建带 ORM 数据库、中间件、Riverpod 与 Tailwind 默认配置的新项目 | `--framework-path <path>`、`--force` |
-| `codegen` | 扫描 `lib/` 和 action 文件，生成 `.jaspr_next/*.g.dart` | `--root <dir>`、`--app-dir <dir>` |
+| `codegen` | 扫描 `lib/app/` 路由和 `lib/` action 文件，生成 `.jaspr_next/*.g.dart` | `--root <dir>`、`--app-dir <dir>` |
 | `routes` | 不生成文件，直接打印页面、API 与 actions 表 | `--root`、`--app-dir` |
 | `dev` | 生成代码、启动服务器并在 Dart 文件变更时重新生成/重启 | `--root`、`--app-dir` |
 | `build` | 生成代码、编译 `bin/server.dart` 为 `build/jaspr_next/server`、复制 `web/`、执行预渲染 | `--root`、`--app-dir`、`--skip-prerender` |
 | `start` | 运行 `build/jaspr_next/server`（工作目录为构建目录） | `--root` |
 | `tailwind` | 调用 `tailwindcss` CLI 编译 `web/*.tw.css` 输出到 `web/*.css` | `--root`、`--app-dir` |
-| `db <subcmd>` | 转发给项目中的 `lib/db.dart`（`generate` / `migrate` / `rollback` / `status` / `reset`） | `--root`、`--app-dir`、`--force`、`--dry-run`、`--allow-destructive`、`--steps=N` |
+| `db <subcmd>` | 转发给项目中的 `lib/db.dart`（`generate` / `migrate` / `rollback` / `status` / `reset`） | `--root`、`--force`、`--dry-run`、`--allow-destructive`、`--steps=N` |
 
 说明：
 
@@ -124,23 +124,28 @@ dart run jaspr_next_cli tailwind  # 使用 tailwindcss CLI 编译 web/*.tw.css
 
 ```
 lib/
-  layout.dart              # LayoutModule（只返回 body 内容；Document 由框架构建）
-  page.dart                # PageModule
-  error.dart               # ErrorModule
-  not_found.dart           # NotFoundModule
-  loading.dart             # LoadingModule（取最近的祖先加载文件）
-  middleware.dart          # MiddlewareModule（仅根目录，Next.js 风格 matcher/config）
-  (group)/about/page.dart  # 路由分组，不影响 URL
-  blog/[slug]/page.dart    # 动态段
-  blog/loading.dart        # 最近的祖先 loading 生效
-  api/posts/[id]/route.dart # API 路由
-  files/[...path]/route.dart # 捕获所有段的 API 路由
-  actions/todos.dart       # 顶层 ServerAction 变量，带 @serverAction 注解
-web/                       # 静态资源，映射到 /
-bin/server.dart            # 服务器入口（jaspr_next 后端适配器）
-lib/db.dart                # ORM 配置与数据库 CLI 入口
-jaspr_next.config.dart     # JasprNextConfig 定义
-.jaspr_next/               # 代码生成产物（routes.g.dart、dev_server.dill；lib/ 下路由时 route_paths.g.dart 位于 lib/.jaspr_next/）
+  app/                       # 路由根目录（对应 Next.js 的 src/app），config.appDir = 'lib/app'
+    layout.dart              # LayoutModule（只返回 body 内容；Document 由框架构建）
+    page.dart                # PageModule
+    error.dart               # ErrorModule
+    not_found.dart           # NotFoundModule
+    loading.dart             # LoadingModule（取最近的祖先加载文件）
+    (group)/about/page.dart  # 路由分组，不影响 URL
+    blog/[slug]/page.dart    # 动态段
+    blog/loading.dart        # 最近的祖先 loading 生效
+    api/posts/[id]/route.dart # API 路由
+    files/[...path]/route.dart # 捕获所有段的 API 路由
+  middleware.dart            # MiddlewareModule（与 app/ 同级，Next.js 风格 matcher/config）
+  actions/todos.dart         # 顶层 ServerAction 变量，带 @serverAction 注解
+  components/                # 共享代码与组件放在路由树之外
+  db.dart                    # ORM 配置与数据库 CLI 入口
+  models/
+  providers.dart
+web/                         # 静态资源，映射到 /
+bin/server.dart              # 服务器入口（jaspr_next 后端适配器）
+jaspr_next.config.dart       # JasprNextConfig 定义
+.jaspr_next/                 # 代码生成产物（routes.g.dart、i18n.g.dart、dev_server.dill）
+lib/.jaspr_next/             # route_paths.g.dart（路由位于 lib/ 下时，由路由文件通过 package: 导入）
 ```
 
 路径模式统一由 `PathPattern` 处理，支持 `[slug]`、`[...rest]`、`:slug`、`:path*`。
@@ -179,7 +184,7 @@ Future<void> main() async {
 
 ```dart
 final config = JasprNextConfig(
-  appDir: 'lib',
+  appDir: 'lib/app',
   port: 8080,
   webDir: 'web',
   prerenderDir: 'static', // 预渲染输出目录，含 _manifest.json
@@ -246,7 +251,7 @@ void main() {
 ### 6.1 `PageModule`
 
 ```dart
-// lib/blog/[slug]/page.dart
+// lib/app/blog/[slug]/page.dart
 final page = PageModule(
   cache: const RouteCache(tags: {'posts'}), // 可选：路由级缓存
   prerender: const PrerenderConfig(),       // 可选：静态生成/ISR，见第 11 节
@@ -267,7 +272,7 @@ final page = PageModule(
 布局 `load()` 与页面及其他布局的 `load()` 并发执行；`render(ctx, child, data)` 接收加载结果。根布局只返回页面主体内容，框架负责构建 `Document`；若需要额外 `<head>` 标签，可在布局中返回 `Document.head(children: [...])`。
 
 ```dart
-// lib/layout.dart
+// lib/app/layout.dart
 final layout = LayoutModule(
   load: (ctx) => ctx.get<PostRepo>().latest().length,
   render: (ctx, child, data) => section([
@@ -280,7 +285,7 @@ final layout = LayoutModule(
 ### 6.3 `LoadingModule`
 
 ```dart
-// lib/blog/loading.dart
+// lib/app/blog/loading.dart
 final loading = LoadingModule(() => div(classes: 'loading', [
   p([Component.text('Loading blog…')]),
 ]));
@@ -291,13 +296,13 @@ Loading 模块不接收请求上下文，渲染后的 HTML 在进程生命周期
 ### 6.4 `ErrorModule` 与 `NotFoundModule`
 
 ```dart
-// lib/error.dart
+// lib/app/error.dart
 final error = ErrorModule((ctx) {
   ctx.status = 500;
   return div([Component.text(ctx.isProduction ? 'Something went wrong' : '${ctx.error}')]);
 });
 
-// lib/not_found.dart
+// lib/app/not_found.dart
 final notFound = NotFoundModule((ctx) => div([Component.text('Not Found')]));
 ```
 
@@ -350,10 +355,10 @@ final notFound = NotFoundModule((ctx) => div([Component.text('Not Found')]));
 
 ## 8. API 路由
 
-在 `lib/.../route.dart` 中导出 `ApiRouteModule`：
+在 `lib/app/.../route.dart` 中导出 `ApiRouteModule`：
 
 ```dart
-// lib/api/posts/[id]/route.dart
+// lib/app/api/posts/[id]/route.dart
 final route = ApiRouteModule(
   get: (req) async => ApiResponse.json(
     (await req.get<PostRepo>().byId(req.params['id']!))?.toJson(),
@@ -441,7 +446,7 @@ window.jasprNext.navigate('/blog'); // 软导航到另一个页面
 
 ## 10. 中间件
 
-`lib/middleware.dart` 导出根级 `MiddlewareModule`（仅在项目根目录）。处理器接收 `NextRequest`，返回 `null`、shelf `Response` 或 `NextResponse`。中间件原语来自独立的 `packages/jaspr_next_middleware`（`package:jaspr_next/server.dart` 已重导出，也可单独 `import 'package:jaspr_next_middleware/jaspr_next_middleware.dart';`）。`examples/blog` 与 `jaspr_next create` 脚手架都内置了可运行的中间件（响应头、cookie、`redirect` / `rewrite`、请求头转发与 `matcher`）。
+`lib/middleware.dart` 导出根级 `MiddlewareModule`（与 `lib/app/` 同级，对应 Next.js 中项目根目录 / `src/` 根目录的 `middleware.ts`）。处理器接收 `NextRequest`，返回 `null`、shelf `Response` 或 `NextResponse`。中间件原语来自独立的 `packages/jaspr_next_middleware`（`package:jaspr_next/server.dart` 已重导出，也可单独 `import 'package:jaspr_next_middleware/jaspr_next_middleware.dart';`）。`examples/blog` 与 `jaspr_next create` 脚手架都内置了可运行的中间件（响应头、cookie、`redirect` / `rewrite`、请求头转发与 `matcher`）。
 
 ```dart
 // lib/middleware.dart
@@ -580,10 +585,10 @@ build/jaspr_next/
 
 ## 13. 类型化路由路径
 
-代码生成同时写出 `route_paths.g.dart`，包含由页面路由构建的 `RoutePaths` 类（路由位于 `lib/` 下时生成到 `lib/.jaspr_next/`，否则位于 `.jaspr_next/`）：
+代码生成同时写出 `route_paths.g.dart`，包含由页面路由构建的 `RoutePaths` 类（路由位于 `lib/` 下时，包括默认的 `lib/app/`，生成到 `lib/.jaspr_next/`，否则位于 `.jaspr_next/`）：
 
 ```dart
-import '.jaspr_next/route_paths.g.dart';
+import 'package:my_app/.jaspr_next/route_paths.g.dart';
 
 a([Component.text(post.title)], href: RoutePaths.blogSlug(post.slug));
 a([Component.text('Blog')], href: RoutePaths.blog);
@@ -1102,7 +1107,7 @@ final config = JasprNextConfig(
 | `always` | `/en/about` | `/zh/about` |
 | `never` | `/about`（Cookie / `Accept-Language`） | `/about` |
 
-- 匹配路由前会剥离 locale 前缀：`/zh/blog/hello` 匹配 `lib/blog/[slug]/page.dart`，`ctx.locale == 'zh'`，`ctx.path == '/blog/hello'`。
+- 匹配路由前会剥离 locale 前缀：`/zh/blog/hello` 匹配 `lib/app/blog/[slug]/page.dart`，`ctx.locale == 'zh'`，`ctx.path == '/blog/hello'`。
 - `asNeeded` 下访问 `/en/about` 会 308 到 `/about`；未加前缀的页面在 `localeDetection` 开启时会根据 Cookie 或 `Accept-Language`（支持 q 值）重定向到对应语言。重定向保留 query，并设置 `Vary: Accept-Language, Cookie`。
 - 访问带前缀 URL 会把语言写入 `NJ_LOCALE` Cookie（可通过 `cookieName` 配置）。
 - 所有模式都通过 `GET /_nj/locale/<locale>?next=/path` 切换语言（写 Cookie 后 303 跳转），避免 `asNeeded` 切回默认语言时被旧 Cookie 重新重定向回原语言。

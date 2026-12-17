@@ -41,7 +41,7 @@ void main() {
         );
 
         expect(result.packageName, 'my_app');
-        expect(result.pages, 2);
+        expect(result.pages, 6);
         expect(result.apis, 2);
 
         for (final file in const [
@@ -49,18 +49,33 @@ void main() {
           'analysis_options.yaml',
           'jaspr_next.config.dart',
           'bin/server.dart',
-          'lib/layout.dart',
-          'lib/page.dart',
-          'lib/loading.dart',
-          'lib/not_found.dart',
-          'lib/error.dart',
+          'lib/app/layout.dart',
+          'lib/app/page.dart',
+          'lib/app/loading.dart',
+          'lib/app/not_found.dart',
+          'lib/app/error.dart',
           'lib/middleware.dart',
-          'lib/about/page.dart',
-          'lib/api/hello/route.dart',
-          'lib/api/notes/route.dart',
+          'lib/app/(marketing)/about/page.dart',
+          'lib/app/blog/page.dart',
+          'lib/app/blog/layout.dart',
+          'lib/app/blog/loading.dart',
+          'lib/app/blog/[slug]/page.dart',
+          'lib/app/blog/[slug]/not_found.dart',
+          'lib/app/boom/page.dart',
+          'lib/app/todos/page.dart',
+          'lib/app/api/posts/route.dart',
+          'lib/app/api/posts/[id]/route.dart',
           'lib/db.dart',
-          'lib/models/note.dart',
-          'lib/models/note.g.dart',
+          'lib/data.dart',
+          'lib/actions/todos.dart',
+          'lib/components/post_list.dart',
+          'lib/components/todos_view.dart',
+          'lib/models/post.dart',
+          'lib/models/post.g.dart',
+          'lib/models/todo.dart',
+          'lib/models/todo.g.dart',
+          'lib/orm/migrations.g.dart',
+          'lib/orm/migrations/migration_1797506492292.dart',
           'lib/providers.dart',
           'i18n/en.json',
           'i18n/zh.json',
@@ -110,7 +125,6 @@ void main() {
           p.join(target, 'analysis_options.yaml'),
         ).readAsStringSync();
         expect(analysisOptions, contains('package:lints/recommended.yaml'));
-        expect(analysisOptions, contains('jaspr_lints'));
 
         for (final removed in const [
           'lib/main.server.dart',
@@ -149,8 +163,9 @@ void main() {
           p.join(target, '.jaspr_next', 'routes.g.dart'),
         ).readAsStringSync();
         expect(routes, contains("path: '/about'"));
-        expect(routes, contains("path: '/api/hello'"));
-        expect(routes, contains("path: '/api/notes'"));
+        expect(routes, contains("path: '/blog/[slug]'"));
+        expect(routes, contains("path: '/api/posts'"));
+        expect(routes, contains("path: '/api/posts/[id]'"));
         expect(routes, contains('middleware:'));
         expect(routes, contains('loading:'));
 
@@ -160,11 +175,12 @@ void main() {
         expect(paths, contains("static const String about = '/about';"));
 
         final home = File(
-          p.join(target, 'lib', 'page.dart'),
+          p.join(target, 'lib', 'app', 'page.dart'),
         ).readAsStringSync();
-        expect(home, contains('package:my_app/providers.dart'));
-        expect(home, contains('context.watch(greetingProvider)'));
-        expect(home, contains('ctx.localizedPath(RoutePaths.about)'));
+        expect(home, contains('package:my_app/components/post_list.dart'));
+        expect(home, contains('package:my_app/data.dart'));
+        expect(home, contains('PostRepo'));
+        expect(home, contains('ctx.localizedPath(RoutePaths.todos)'));
 
         final middleware = File(
           p.join(target, 'lib', 'middleware.dart'),
@@ -174,8 +190,8 @@ void main() {
         expect(middleware, contains('response.cookies.set'));
 
         final db = File(p.join(target, 'lib', 'db.dart')).readAsStringSync();
-        expect(db, contains('tables: [Notes]'));
-        expect(db, contains('snowflake: const SnowflakeConfig(nodeId: 1)'));
+        expect(db, contains('tables: [Posts, Todos]'));
+        expect(db, contains('SnowflakeConfig(nodeId: 4)'));
         expect(db, contains('DATABASE_URL'));
         expect(db, contains('jaspr_next_env'));
         expect(db, contains('orm.runCli(args)'));
@@ -221,14 +237,14 @@ void main() {
         expect(i18nGenerated, contains("'en':"));
         expect(i18nGenerated, contains("'nav.about': '关于'"));
         final model = File(
-          p.join(target, 'lib', 'models', 'note.dart'),
+          p.join(target, 'lib', 'models', 'post.dart'),
         ).readAsStringSync();
-        expect(model, contains("@Table('notes')"));
+        expect(model, contains("@Table('posts')"));
         final generated = File(
-          p.join(target, 'lib', 'models', 'note.g.dart'),
+          p.join(target, 'lib', 'models', 'post.g.dart'),
         ).readAsStringSync();
-        expect(generated, contains('final Notes = '));
-        expect(generated, contains('class NoteInsert'));
+        expect(generated, contains('final Posts = '));
+        expect(generated, contains('class PostInsert'));
       },
     );
 
@@ -274,7 +290,7 @@ void main() {
       final result = await createProject(target: target, force: true);
       expect(result.packageName, 'existing');
       expect(File(p.join(target, 'notes.txt')).existsSync(), isTrue);
-      expect(File(p.join(target, 'lib', 'page.dart')).existsSync(), isTrue);
+      expect(File(p.join(target, 'lib', 'app', 'page.dart')).existsSync(), isTrue);
     });
 
     test('sanitizes invalid package names', () async {
@@ -292,7 +308,7 @@ void main() {
     test('reports a page.dart / route.dart conflict in one directory', () {
       final temp = Directory.systemTemp.createTempSync('nj_scan_');
       addTearDown(() => temp.deleteSync(recursive: true));
-      final dir = Directory(p.join(temp.path, 'lib', 'conflict'))
+      final dir = Directory(p.join(temp.path, 'lib', 'app', 'conflict'))
         ..createSync(recursive: true);
       File(p.join(dir.path, 'page.dart')).writeAsStringSync('');
       File(p.join(dir.path, 'route.dart')).writeAsStringSync('');
@@ -303,7 +319,7 @@ void main() {
     test('reports missing module variables with the expected usage', () {
       final temp = Directory.systemTemp.createTempSync('nj_scan_');
       addTearDown(() => temp.deleteSync(recursive: true));
-      final app = Directory(p.join(temp.path, 'lib'))
+      final app = Directory(p.join(temp.path, 'lib', 'app'))
         ..createSync(recursive: true);
       File(
         p.join(app.path, 'page.dart'),

@@ -31,9 +31,9 @@ List<GeneratedFile> generateProject(ScanResult scan) {
   final libDir = p.join(scan.root, 'lib');
   final appDir = p.normalize(scan.appDir);
   final routesInLib = p.equals(appDir, libDir) || p.isWithin(libDir, appDir);
-  // Files under lib/ cannot import relatively from the project root, so when
-  // routes live inside lib/ the helper must be generated inside lib/ as well.
-  final routePathsDir = routesInLib ? p.join(appDir, generatedDirName) : genDir;
+  // Files under lib/ cannot import from the project root, so when routes live
+  // under lib/ the helper is generated inside lib/ and imported via package:.
+  final routePathsDir = routesInLib ? p.join(libDir, generatedDirName) : genDir;
   final files = [
     GeneratedFile(p.join(genDir, 'routes.g.dart'), _generateRoutes(scan, genDir)),
     GeneratedFile(p.join(routePathsDir, 'route_paths.g.dart'), _generateRoutePaths(scan)),

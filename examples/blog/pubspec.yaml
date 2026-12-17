@@ -24,4 +24,9 @@ dev_dependencies:
   jaspr_next_orm_codegen:
     path: ../../packages/jaspr_next_orm_codegen
   build_runner: ^2.15.1
+  lints: ^6.0.0
   test: ^1.25.0
+
+jaspr:
+  mode: server
+  styles: standalone
