@@ -1,0 +1,2 @@
+# The M1/M2 fixtures share one PostgreSQL schema, so run files sequentially.
+concurrency: 1

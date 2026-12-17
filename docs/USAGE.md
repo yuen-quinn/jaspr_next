@@ -1,0 +1,1009 @@
+# next_jaspr 完整使用指南
+
+next_jaspr 是一个面向 Dart + [Jaspr](https://pub.dev/packages/jaspr)（`jaspr 0.23.x`）的 Next.js 风格文件系统后端框架，构建在 `shelf` 之上。本指南覆盖从创建项目、路由约定、渲染、API、Server Actions、中间件、静态生成/ISR、缓存，到 Riverpod、Tailwind、ORM、测试和部署的完整用法。
+
+- 仓库内运行时：`packages/next_jaspr`
+- 独立中间件原语：`packages/next_jaspr_middleware`（仅依赖 `shelf`）
+- CLI：`packages/next_jaspr_cli`（命令名 `njaspr`）
+- 测试客户端：`packages/next_jaspr_test`
+- 示例：`examples/blog`
+- ORM：`packages/next_jaspr_orm`、`packages/next_jaspr_orm_codegen`、`examples/orm_basic`
+
+---
+
+## 目录
+
+1. [环境要求](#1-环境要求)
+2. [创建与运行项目](#2-创建与运行项目)
+3. [CLI 命令速查](#3-cli-命令速查)
+4. [项目结构与文件约定](#4-项目结构与文件约定)
+5. [配置文件与入口](#5-配置文件与入口)
+6. [页面、布局与特殊文件](#6-页面布局与特殊文件)
+7. [请求上下文 RequestContext](#7-请求上下文-requestcontext)
+8. [API 路由](#8-api-路由)
+9. [Server Actions 与渐进增强](#9-server-actions-与渐进增强)
+10. [中间件](#10-中间件)
+11. [静态生成与 ISR](#11-静态生成与-isr)
+12. [缓存](#12-缓存)
+13. [类型化路由路径](#13-类型化路由路径)
+14. [Riverpod](#14-riverpod)
+15. [Tailwind](#15-tailwind)
+16. [软导航与 Loading 骨架屏](#16-软导航与-loading-骨架屏)
+17. [测试](#17-测试)
+18. [构建与部署](#18-构建与部署)
+19. [请求处理管线](#19-请求处理管线)
+20. [ORM（next_jaspr_orm）](#20-ormnext_jaspr_orm)
+21. [当前限制](#21-当前限制)
+
+---
+
+## 1. 环境要求
+
+- Dart SDK：运行时包支持 `>=3.8.0 <4.0.0`。
+- 示例/模板中的 `jaspr_tailwind 0.3.6` 依赖 `build_modules 5.x`，其 SDK 约束为 `< 3.13.0`，因此使用 Tailwind 模板时请使用 **Dart 3.12.x**，并在 `pubspec.yaml` 中写 `sdk: '>=3.8.0 <3.13.0'`。
+- Tailwind 构建需要系统 PATH 中存在独立的 `tailwindcss` CLI。
+- ORM 需要 PostgreSQL。
+
+---
+
+## 2. 创建与运行项目
+
+在 `packages/next_jaspr_cli` 目录下（或先 `dart pub global activate --source path packages/next_jaspr_cli` 全局激活）执行：
+
+```bash
+dart run next_jaspr_cli create my_app --framework-path /path/to/next_jaspr
+cd my_app
+dart pub get
+dart test
+dart run next_jaspr_cli dev
+```
+
+- 不传 `--framework-path` 时，脚手架使用托管依赖：`next_jaspr: ^0.1.0` / `next_jaspr_cli: ^0.1.0` / `next_jaspr_test: ^0.1.0`。
+- `create` 拒绝写入非空目录，除非传入 `--force`。
+- 目录名会被规范化为合法的 Dart 包名；生成失败时会报告冲突或缺失的模块变量。
+- 生成内容：
+  - `app/` 下的页面（`page.dart`、`layout.dart`、`loading.dart`、`error.dart`、`not_found.dart`、`about/page.dart`）
+  - API 路由 `api/hello/route.dart` 与 ORM 驱动的 `api/notes/route.dart`
+  - `app/middleware.dart`：Next.js 风格中间件（`NextResponse.next/redirect`、响应头、cookie、matcher）
+  - `lib/db.dart`（`Orm` 配置、`DATABASE_URL`、缓存标签）、`lib/models/note.dart` + 预生成 `note.g.dart`、`bin/db.dart`
+  - `lib/providers.dart`：使用 `requestContextProvider` 的 Riverpod provider
+  - 依赖 `next_jaspr_orm`、`jaspr_riverpod: ^0.4.6`，开发依赖 `next_jaspr_orm_codegen`、`jaspr_tailwind: ^0.3.6` + `build_runner`
+  - `web/styles.tw.css`、`tailwind.config.js`（扫描 `app/`、`lib/`、`web/`）
+  - `bin/server.dart`（`orm.serveWithOrm(...)`）、`next_jaspr.config.dart`、测试和 README
+  - 预生成的 `.next_jaspr/routes.g.dart` 与 `route_paths.g.dart`
+
+运行示例应用：
+
+```bash
+cd examples/blog
+# 示例使用 PostgreSQL 存储 posts / todos（DATABASE_URL 或 TEST_DATABASE_URL，默认本地夹具 127.0.0.1:55432/nj_orm_test）
+dart pub get
+dart run next_jaspr_cli codegen   # 扫描 app/ 与 action 文件 -> .next_jaspr/routes.g.dart
+dart run next_jaspr_cli db generate
+dart run next_jaspr_cli db migrate
+dart test
+dart run next_jaspr_cli dev       # 开发服务器，默认 :8080
+dart run next_jaspr_cli build     # 编译原生可执行文件 + 预渲染页面到 build/next_jaspr/
+dart run next_jaspr_cli start     # 运行构建产物
+dart run next_jaspr_cli routes    # 打印路由/action 表
+dart run next_jaspr_cli tailwind  # 使用 jaspr_tailwind 编译 web/*.tw.css
+```
+
+---
+
+## 3. CLI 命令速查
+
+`njaspr`（`dart run next_jaspr_cli ...`）支持以下命令：
+
+| 命令 | 说明 | 常用参数 |
+| --- | --- | --- |
+| `create <dir>` | 创建带 ORM 数据库、中间件、Riverpod 与 Tailwind 默认配置的新项目 | `--framework-path <path>`、`--force` |
+| `codegen` | 扫描 `app/` 和 action 文件，生成 `.next_jaspr/*.g.dart` | `--root <dir>`、`--app-dir <dir>` |
+| `routes` | 不生成文件，直接打印页面、API 与 actions 表 | `--root`、`--app-dir` |
+| `dev` | 生成代码、启动服务器并在 Dart 文件变更时重新生成/重启 | `--root`、`--app-dir` |
+| `build` | 生成代码、编译 `bin/server.dart` 为 `build/next_jaspr/server`、复制 `web/`、执行预渲染 | `--root`、`--app-dir` |
+| `start` | 运行 `build/next_jaspr/server`（工作目录为构建目录） | `--root` |
+| `tailwind` | 运行 `dart run build_runner build` 编译 `web/*.tw.css` 并把 CSS 拷回 `web/` | `--root`、`--app-dir` |
+| `db <subcmd>` | 转发给项目中的 `bin/db.dart`（`generate` / `migrate` / `rollback` / `status` / `reset`） | `--force`、`--dry-run`、`--allow-destructive`、`--steps=N` |
+
+说明：
+
+- `dev` 会把 `bin/server.dart` 预编译为 kernel 快照 `.next_jaspr/dev_server.dill`，以加快重启；它监视 `app/`、`lib/` 以及根目录的 `next_jaspr.config.dart`。
+- `dev` 和 `build` 会自动执行 Tailwind 步骤；`dev` 在文件变化时也会重新构建。若缺少 `tailwindcss` CLI，该步骤打印警告并跳过；若没有 `.tw.css` 文件则为空操作。
+- `build` 会以 `NEXT_JASPR_PRERENDER_OUT=<build>/static` 运行一次编译后的服务器来完成预渲染，超时时间为 60 秒。因此 `bin/server.dart` 必须调用 `startNextJaspr(...)`。
+- 代码生成错误（`CodegenException`）会打印 `[njaspr] ...` 并以非零状态码退出。
+
+---
+
+## 4. 项目结构与文件约定
+
+```
+app/
+  layout.dart              # LayoutModule（只返回 body 内容；Document 由框架构建）
+  page.dart                # PageModule
+  error.dart               # ErrorModule
+  not_found.dart           # NotFoundModule
+  loading.dart             # LoadingModule（取最近的祖先加载文件）
+  middleware.dart          # MiddlewareModule（仅根目录，Next.js 风格 matcher/config）
+  (group)/about/page.dart  # 路由分组，不影响 URL
+  blog/[slug]/page.dart    # 动态段
+  blog/loading.dart        # 最近的祖先 loading 生效
+  api/posts/[id]/route.dart # API 路由
+  files/[...path]/route.dart # 捕获所有段的 API 路由
+lib/actions/todos.dart     # 顶层 ServerAction 变量，带 @serverAction 注解
+web/                       # 静态资源，映射到 /
+bin/server.dart            # 服务器入口
+bin/db.dart                # ORM CLI 入口（可选）
+next_jaspr.config.dart     # NextJasprConfig 定义
+.next_jaspr/               # 代码生成产物（routes.g.dart、route_paths.g.dart、dev_server.dill）
+```
+
+路径模式统一由 `PathPattern` 处理，支持 `[slug]`、`[...rest]`、`:slug`、`:path*`。
+
+每个特殊文件导出一个固定名称的顶层变量：
+
+- `page.dart` → `final page = PageModule(...)`
+- `layout.dart` → `final layout = LayoutModule(...)`
+- `loading.dart` → `final loading = LoadingModule(...)`
+- `error.dart` → `final error = ErrorModule(...)`
+- `not_found.dart` → `final notFound = NotFoundModule(...)`
+- `middleware.dart` → `final middleware = MiddlewareModule(...)`
+- `route.dart` → `final route = ApiRouteModule(...)`
+- `lib/actions/*.dart` → `@serverAction final xxx = ServerAction(...)`
+
+---
+
+## 5. 配置文件与入口
+
+### 5.1 入口 `bin/server.dart`
+
+```dart
+// bin/server.dart
+import '../.next_jaspr/routes.g.dart';
+import 'package:next_jaspr/server.dart';
+import '../next_jaspr.config.dart';
+
+Future<void> main() async {
+  await startNextJaspr(config: config, manifest: buildManifest());
+}
+```
+
+`startNextJaspr` 在检测到环境变量 `NEXT_JASPR_PRERENDER_OUT` 时会执行预渲染并退出；否则启动 HTTP 服务器（`runNextJaspr`）。可选参数：`port`、`webDir`。
+
+### 5.2 配置 `next_jaspr.config.dart`
+
+```dart
+final config = NextJasprConfig(
+  appDir: 'app',
+  port: 8080,
+  webDir: 'web',
+  prerenderDir: 'static', // 预渲染输出目录，含 _manifest.json
+  trailingSlash: false,
+  debug: false,
+  enableClientRuntime: true, // 注入 /_nj/client.js，启用软导航
+  services: (ctx) => {PostRepo: repo, TodoRepo: todoRepo},
+  riverpodOverrides: (ctx) => [/* 额外的 Provider Override */],
+  errorMapper: (error) => /* 自定义错误到 HttpException 的映射，返回 null 走默认 500 */,
+  redirects: [RedirectRule(from: '/old/:id', to: '/blog/:id', permanent: true)],
+  rewrites: [RewriteRule(from: '/docs/:path*', to: '/blog/:path*')],
+  headers: [HeaderRule(source: '/:path*', headers: {'x-powered-by': 'next_jaspr'})],
+);
+```
+
+- `RedirectRule`：`permanent: true` 对应 301，否则默认 307，也可显式传 `status`。
+- `Rewrites` 内部重写路径，浏览器 URL 不变。
+- `services` 返回的映射通过 `ctx.get<T>()` 获取，在中间件、页面、API 和 action 间共享。
+- `debug: true` 时页面可通过 `ctx.isProduction`（`!debug`）判断环境，并影响错误页/错误暴露行为（生产环境不暴露内部细节）。
+
+### 5.3 包导出
+
+`package:next_jaspr/server.dart` 统一导出：
+
+- `jaspr/dom.dart`、`jaspr/server.dart`
+- `jaspr_riverpod`（含 `Override`）
+- `next_jaspr_middleware`
+- `shelf` 的 `Handler`、`Request`、`Response`
+- 框架全部 API：`PageModule`、`LayoutModule`、`ApiRouteModule`、`ServerAction`、`NextJasprConfig`、`cached`、`revalidateTag`、`revalidatePath`、`ApiResponse`、异常类型、`requestContextProvider`、`createRequestProviderContainer`、`JasprRenderer` 等。
+
+---
+
+## 6. 页面、布局与特殊文件
+
+### 6.1 `PageModule`
+
+```dart
+// app/blog/[slug]/page.dart
+final page = PageModule(
+  cache: const RouteCache(tags: {'posts'}), // 可选：路由级缓存
+  prerender: const PrerenderConfig(),       // 可选：静态生成/ISR，见第 11 节
+  load: (ctx) async {
+    final post = await ctx.get<PostRepo>().bySlug(ctx.params['slug']!);
+    if (post == null) throw NotFound();
+    ctx.meta.title = post.title;
+    ctx.meta.description = post.summary;
+    return ArticleView(post: post);
+  },
+);
+```
+
+页面路由只接受 `GET` 与 `HEAD`，其他方法返回 `405` 并带 `Allow: GET, HEAD`。`HEAD` 保留包括 `Content-Length` 在内的响应头但不返回 body。
+
+### 6.2 `LayoutModule`
+
+布局 `load()` 与页面及其他布局的 `load()` 并发执行；`render(ctx, child, data)` 接收加载结果。根布局只返回页面主体内容，框架负责构建 `Document`；若需要额外 `<head>` 标签，可在布局中返回 `Document.head(children: [...])`。
+
+```dart
+// app/layout.dart
+final layout = LayoutModule(
+  load: (ctx) => ctx.get<PostRepo>().latest().length,
+  render: (ctx, child, data) => section([
+    h2([Component.text('Blog ($data posts)')]),
+    child,
+  ]),
+);
+```
+
+### 6.3 `LoadingModule`
+
+```dart
+// app/blog/loading.dart
+final loading = LoadingModule(() => div(classes: 'loading', [
+  p([Component.text('Loading blog…')]),
+]));
+```
+
+Loading 模块不接收请求上下文，渲染后的 HTML 在进程生命周期内缓存。每个页面路由继承目录链上最近的 `loading.dart`（包括根目录）。
+
+### 6.4 `ErrorModule` 与 `NotFoundModule`
+
+```dart
+// app/error.dart
+final error = ErrorModule((ctx) {
+  ctx.status = 500;
+  return div([Component.text(ctx.isProduction ? 'Something went wrong' : '${ctx.error}')]);
+});
+
+// app/not_found.dart
+final notFound = NotFoundModule((ctx) => div([Component.text('Not Found')]));
+```
+
+- `ErrorContext` 提供 `error`、`stackTrace`、`status` 等；`NotFoundContext` 用于 404。
+- 页面可通过 `throw NotFound()`（及其子类 `Forbidden`、`Unauthorized`、`BadRequest`）触发对应状态码页面/响应。
+- 每次渲染尝试（页面链、错误页、404 页）都拥有全新的 `RenderScope`：失败页面的 `meta`、响应头和 cookie 不会泄漏到 `error.dart` / `not_found.dart`。
+
+### 6.5 页面元信息
+
+通过 `ctx.meta` 设置：
+
+- `ctx.meta.title`
+- `ctx.meta.description`
+- `ctx.meta.lang`
+- `ctx.meta.addMeta(name, content)` / `ctx.meta.meta` 映射
+- `ctx.meta.head`：追加自定义 head 组件
+- `ctx.status`、`ctx.setHeader`、`ctx.setCookie`、`ctx.responseHeaders` 等控制响应状态和响应头。
+
+---
+
+## 7. 请求上下文 RequestContext
+
+`RequestContext` 继承自中间件包的 `NextRequest`，在中间件、页面、API 路由与 action 间共享：
+
+| 属性/方法 | 说明 |
+| --- | --- |
+| `ctx.path` | 当前匹配路径（rewrite 后为目标路径） |
+| `ctx.params` | 路径参数（动态段、捕获所有段） |
+| `ctx.query` / `ctx.queryAll(name)` | 查询参数 |
+| `ctx.nextUrl` | 可变 `NextURL`（`pathname`、`searchParams`、`search`、`hash`、`host`、`origin`、`href`、`clone()`、`toUri()`） |
+| `ctx.headers` | 大小写不敏感的 `NextHeaders`，可读取、修改，并自动向下游传递 |
+| `ctx.header(name)` | 读取请求头 |
+| `ctx.cookies` | `RequestCookies`：`get(name)?.value`、`getAll`、`has`、`set`、`delete`，或 `cookies['name']` |
+| `ctx.method`、`ctx.ip`、`ctx.host` | 请求信息 |
+| `ctx.uri` / `ctx.request.requestedUri` | 原始请求 URI（rewrite 时保持不变） |
+| `ctx.locals` | 请求生命周期内共享的 Map |
+| `ctx.get<T>()` | 取得配置中 `services` 注册的服务 |
+| `ctx.memo<T>(key, compute)` | 请求内按 key 缓存异步计算结果，避免重复加载 |
+| `ctx.setHeader(name, value)` | 设置响应头 |
+| `ctx.setCookie(...)` | 设置响应 cookie |
+| `ctx.responseHeaders` / `ctx.setCookies` | 响应头与 Set-Cookie 列表 |
+
+`ApiRequest` 额外提供：
+
+- `await req.json()`：解析 JSON 对象请求体，非法时抛出 `BadRequest`
+- `await req.form()`：解析 `application/x-www-form-urlencoded`
+- `await req.text()`：读取文本请求体
+
+---
+
+## 8. API 路由
+
+在 `app/.../route.dart` 中导出 `ApiRouteModule`：
+
+```dart
+// app/api/posts/[id]/route.dart
+final route = ApiRouteModule(
+  get: (req) async => ApiResponse.json(
+    (await req.get<PostRepo>().byId(req.params['id']!))?.toJson(),
+  ),
+  patch: (req) async {
+    final body = await req.json();
+    // ...
+    return ApiResponse.json({'ok': true});
+  },
+  delete: (req) async => ApiResponse.empty(status: 204),
+  any: (req) async => ApiResponse.text('fallback', status: 404),
+);
+```
+
+支持的方法：`get`、`post`、`put`、`patch`、`delete`、`head`、`options`、`any`。未匹配的方法会得到 405。
+
+`ApiResponse` 辅助方法：
+
+- `ApiResponse.json(body, {status = 200, headers})`：设置 `application/json; charset=utf-8`
+- `ApiResponse.text(body, {status = 200, contentType = 'text/plain; charset=utf-8', headers})`
+- `ApiResponse.empty({status = 204, headers})`
+
+也可以直接返回 `shelf` 的 `Response`（`package:next_jaspr/server.dart` 导出了 `Response`）。抛出 `HttpException` 子类（如 `BadRequest`、`Unauthorized`、`Forbidden`、`NotFound`）会被映射为标准 JSON 错误响应；抛出 `Redirect` 会重定向。
+
+---
+
+## 9. Server Actions 与渐进增强
+
+在 `lib/actions/` 顶层文件中声明带 `@serverAction` 注解的 `ServerAction` 变量：
+
+```dart
+// lib/actions/todos.dart
+@serverAction
+final createTodo = ServerAction('createTodo', (ctx, args) async {
+  final title = args.requireString('title');
+  final todo = ctx.get<TodoRepo>().add(title, args.boolean('done'));
+  revalidateTag('todos');
+  return todo.toJson();
+});
+```
+
+- Action 名称必须非空且不能包含 `/`。
+- 生成代码会自动扫描 `lib/` 下的 `@serverAction` 变量并注册到 manifest。
+- 用 `actionUrl(createTodo)` 作为表单 `action` 或 fetch 地址（形如 `/_nj/action/createTodo`）。
+- Action 接收完整 `RequestContext`（`ctx.get<T>()`、cookies、`setCookie`、`revalidateTag` 等）与 `ActionArgs`。
+- 响应行为：
+  - 表单 POST（`application/x-www-form-urlencoded`）：默认 `303` 重定向回 referer。
+  - JSON POST（`content-type: application/json` 或 `x-nj-action: 1`）：返回 `{"ok": true, "result": ...}`。
+  - 抛出 `Redirect`：JSON 调用返回 `{"redirect": "..."}`。
+  - 抛出 `BadRequest` 等异常：返回对应状态码的 JSON 错误。
+
+### 9.1 `ActionArgs` 类型化访问器
+
+- 字符串：`string(name)`、`requireString(name)`、`stringOr(name, fallback)`
+- 整数：`integer(name)`、`requireInt(name)`、`intOr(name, fallback)`
+- 浮点：`number(name)`、`requireDouble(name)`
+- 布尔：`boolean(name, {fallback = false})`、`requireBoolean(name)`（字符串 `on` / `true` / `1` / `yes` 视为真）
+- JSON：`json<T>(name)`、`requireJson<T>(name)`
+- 模型：`requireModel<T>(name, fromJson)`
+- 其他：`args[name]`、`args.has(name)`、`args.values`、`args.fromForm`
+
+缺少必填字段或类型不符时会抛出 `BadRequest`。
+
+### 9.2 无 JS 与有 JS 的渐进增强
+
+不加载 JavaScript 时表单原生提交（POST → 303 → 整页跳转）。当页面加载了 `/_nj/client.js` 后，客户端运行时会拦截 `action` 指向 `/_nj/action/...` 的表单：
+
+- 使用 `fetch` 以 `application/x-www-form-urlencoded` + `x-nj-action: 1` 提交，并显示进度条；
+- 成功后软刷新当前页面（或跟随抛出 `Redirect` 产生的 `{"redirect": "..."}`）；
+- JSON 错误（如 `ActionArgs` 抛出的 `400 BadRequest`）会在表单内渲染 `<p data-nj-action-error>` 并派发 `nextjaspr:action-error` 事件；
+- 网络错误/非 JSON 响应时回退到原生 `form.submit()`；
+- 跳过带 `data-nj-reload`、非 POST、非 `_self` target 或 `multipart/form-data` enctype 的表单。
+
+### 9.3 浏览器全局对象 `window.nextJaspr`
+
+```js
+await window.nextJaspr.invokeAction('createTodo', { title: 'From JS', done: true });
+window.nextJaspr.refresh();        // 软刷新当前页面
+window.nextJaspr.navigate('/blog'); // 软导航到另一个页面
+```
+
+`invokeAction(name, args)` 以 JSON 对象 POST 到 `/_nj/action/<name>`，返回 action 结果，自动跟随重定向；失败时抛出带 `.status` / `.data` 的 `Error`。
+
+---
+
+## 10. 中间件
+
+`app/middleware.dart` 导出根级 `MiddlewareModule`（仅在项目根目录）。处理器接收 `NextRequest`，返回 `null`、shelf `Response` 或 `NextResponse`。中间件原语来自独立的 `packages/next_jaspr_middleware`（`package:next_jaspr/server.dart` 已重导出，也可单独 `import 'package:next_jaspr_middleware/next_jaspr_middleware.dart';`）。`examples/blog` 与 `njaspr create` 脚手架都内置了可运行的中间件（响应头、cookie、`redirect` / `rewrite`、请求头转发与 `matcher`）。
+
+```dart
+// app/middleware.dart
+final middleware = MiddlewareModule(
+  (request) async {
+    if (!request.cookies.has('session') &&
+        request.nextUrl.pathname.startsWith('/dashboard')) {
+      final url = request.nextUrl.clone()..pathname = '/login';
+      url.searchParams.set('from', request.nextUrl.pathname);
+      return NextResponse.redirect(url);
+    }
+
+    if (request.nextUrl.pathname == '/old-api') {
+      return NextResponse.rewrite(
+        request.nextUrl.clone()..pathname = '/api/items',
+      );
+    }
+
+    // 修改请求头/请求 cookie 并传递给下游页面、API 与 actions
+    request.headers.set('x-tenant', 'acme');
+    request.cookies.set('seen', '1');
+
+    final response = NextResponse.next();
+    response.headers.set('x-middleware', 'on');
+    response.cookies.set('session', request.cookies.get('session')?.value ?? '');
+    return response;
+  },
+  matcher: [
+    '/dashboard/:path*',
+    const MiddlewareMatcher(
+      '/api/:path*',
+      has: [MiddlewareCondition.header('x-api-key', value: r'^key-\d+$')],
+      missing: [MiddlewareCondition.query('debug')],
+    ),
+  ],
+);
+```
+
+### 10.1 `NextRequest`
+
+- `nextUrl`：可变 `NextURL`（`pathname`、`searchParams` 支持 `get/getAll/set/append/delete`、`search`、`hash`、`host`、`origin`、`href`、`clone()`、`toUri()`）。
+- `headers`：大小写不敏感的 `NextHeaders`（`get/set/append/has/delete` 及 Map 访问）；修改自动转发给下游，页面/API 可通过 `ctx.headers` / `ctx.header(...)` 看到。
+- `cookies`：`RequestCookies`（`get(name)?.value`、`getAll`、`has`、`set`、`delete`、`cookies['name']`）；修改会更新下游 `cookie` 请求头。
+- `url`、`method`、`ip`、`host`，以及继承自 `RequestContext` 的全部成员（`ctx.path`、`ctx.locals`、`ctx.get<T>()`、`ctx.memo`、`ctx.setHeader`、`ctx.setCookie` 等）。
+
+### 10.2 `NextResponse`
+
+- `NextResponse.next({NextRequestInit? request})`：继续匹配页面/API。可通过 `request: NextRequestInit(headers: {...})` 合并显式请求头。
+- `NextResponse.rewrite(destination, {NextRequestInit? request})`：内部重写到另一个路径（`String`、`Uri` 或 `NextURL`），浏览器 URL 不变。`ctx.path`、`ctx.query`、参数和 `ctx.nextUrl` 反映重写后的目标；`ctx.uri` / `ctx.request.requestedUri` 保持原始 URL。
+- `NextResponse.redirect(url, {int status = 307})`：重定向（`url` 可为 `String`、`Uri` 或 `NextURL`）。
+- `NextResponse.json(body, {int status = 200, Map<String, String>? headers})`：短路返回 JSON。
+- `NextResponse(status, body: ..., headers: ...)`：自定义短路响应。
+
+所有 `NextResponse` 都暴露可变 `headers`（`NextHeaders`）和 `cookies`（`ResponseCookies`，`set` 支持 `path`、`domain`、`maxAge`、`expires`、`httpOnly`、`secure`、`sameSite`、`priority`、`partitioned`，以及 `delete`）。响应头/cookie 会合并进最终响应，对 `next()` 和 `rewrite()` 同样生效。
+
+### 10.3 Matcher
+
+`matcher`（或 `config: const MiddlewareConfig(matcher: ...)`）接受单个字符串、字符串/`MiddlewareMatcher` 列表，或 `null`（匹配全部请求）。模式采用 Next.js path-to-regexp 语法：
+
+- `/about/:path*`（`:path*` 匹配零或多个段，`:path+` 一个或多个，`:path?` 可选，`:id(\d+)` 自定义正则）
+- 原始正则分组，如 `/((?!api|_nj).*)`、`/:path((?!health).*)`
+- `MiddlewareMatcher.has` / `.missing` 条件：`MiddlewareCondition.header`、`.cookie`、`.query`、`.host`；`value` 为正则表达式。
+
+Matcher 在调用处理器之前应用于 `request.nextUrl.pathname`。旧式中间件（返回 `null` / shelf `Response` / 抛出 `Redirect`，或使用 `ctx.setHeader` / `ctx.locals`）仍然兼容。
+
+---
+
+## 11. 静态生成与 ISR
+
+在 `PageModule` 中通过 `prerender` 启用：
+
+```dart
+// 静态路由：单个页面
+final page = PageModule(
+  prerender: const PrerenderConfig(),
+  load: ...,
+);
+
+// 动态路由：构建时路径 + 5 分钟 ISR
+final page = PageModule(
+  prerender: PrerenderConfig(
+    paths: () async => [{'slug': 'hello'}, {'slug': 'actions'}],
+    revalidate: const Duration(minutes: 5),
+    tags: {'posts'}, // 可被 revalidateTag('posts') 失效
+  ),
+  load: ...,
+);
+```
+
+`njaspr build` 的流程：
+
+1. 编译 `bin/server.dart` 为 `build/next_jaspr/server`；
+2. 复制 `web/` 到 `build/next_jaspr/web/`；
+3. 以 `NEXT_JASPR_PRERENDER_OUT=<build>/static` 运行编译后的服务器；
+4. `startNextJaspr` 检测到该变量后渲染所有 prerender 页面并退出。
+
+产物：
+
+```
+build/next_jaspr/
+  server
+  web/
+  static/
+    about.html
+    blog/hello.html
+    blog/actions.html
+    _manifest.json
+```
+
+运行时：
+
+- handler 从 `static/_manifest.json`（或 `NEXT_JASPR_PRERENDER_DIR` / `config.prerenderDir`）加载索引，在动态路由前为 GET/HEAD 提供精确路径的预渲染 HTML。
+- 响应头 `x-nextjaspr-prerender`：
+  - `HIT`：页面新鲜；
+  - `STALE`：`revalidate` 已过期或发生了按需失效。立即返回旧页面并在后台重新生成（按路径 single-flight），随后原子替换文件和 manifest。
+- 软导航请求（`x-nextjaspr-nav: 1`）绕过预渲染 HTML，返回页面片段。
+- 重定向、重写、中间件、cookie 与配置响应头同样应用于预渲染响应。查询字符串会被预渲染查找忽略。
+- `revalidatePath('/blog')` 会失效内存路由缓存，并将 `/blog` 及其下所有预渲染页面标记为 stale；`revalidateTag('posts')` 将 `PrerenderConfig.tags` 包含 `posts` 的预渲染页面标记为 stale。下一次请求返回 stale HTML 并在后台重新生成（以干净的 GET 请求运行中间件，与构建时预渲染一致）。`revalidatePath('/blog/hello')` 仅影响该页面。
+
+---
+
+## 12. 缓存
+
+- **数据缓存**：`cached('key', compute, tags: {'posts'}, ttl: Duration(minutes: 5))`。
+- **路由缓存**：在 `PageModule(cache: RouteCache(ttl: ..., tags: {...}))` 中启用；GET/HEAD 按 `page:<path>[?query]` 缓存。
+- **失效**：
+  - `revalidateTag('posts')` 失效带该标签的数据缓存与路由缓存（以及预渲染页面）。
+  - `revalidatePath('/blog')` 失效 `/blog` 及以下的缓存页面（以及预渲染页面）；`revalidatePath('/blog/hello')` 仅该页面。
+  - `clearCache()` 清空整个缓存。
+- **自定义存储**：`CacheStore` 是接口；可用 `configureCacheStore(store)` 绑定其他后端，`resetCacheStore()` 重置为全新的内存存储（主要供测试使用）。
+- **默认存储**：`MemoryCacheStore(maxEntries: 1000)`，按 LRU 淘汰；可通过 `configureCacheStore(MemoryCacheStore(maxEntries: ...))` 配置上限。
+- 错误结果永远不会被缓存。
+- `revalidateTag` / `revalidatePath` 返回被失效的条目数量。
+
+---
+
+## 13. 类型化路由路径
+
+代码生成同时写出 `.next_jaspr/route_paths.g.dart`，包含由页面路由构建的 `RoutePaths` 类：
+
+```dart
+import '../.next_jaspr/route_paths.g.dart';
+
+a([Component.text(post.title)], href: RoutePaths.blogSlug(post.slug));
+a([Component.text('Blog')], href: RoutePaths.blog);
+```
+
+生成示例：
+
+```dart
+abstract final class RoutePaths {
+  static const String home = '/';
+  static const String blog = '/blog';
+  static String blogSlug(String slug) => '/blog/${Uri.encodeComponent(slug)}';
+}
+```
+
+- 动态参数会进行 URL 编码；捕获所有参数保留斜杠（`a/b` → `/files/a/b`）。
+- 重复的辅助方法名会作为代码生成错误报告。
+- 该文件没有依赖，页面/布局文件可直接导入而不会与路由清单形成循环依赖。
+
+---
+
+## 14. Riverpod
+
+`next_jaspr` 依赖 `jaspr_riverpod: ^0.4.6` 并从 `package:next_jaspr/server.dart` 重导出。每次页面渲染（完整文档和软导航片段）都包裹在请求级 `ProviderScope` 中，并将 `requestContextProvider` 覆盖为当前 `RequestContext`：
+
+```dart
+// lib/providers.dart
+final postsProvider = Provider<List<Post>>((ref) {
+  final ctx = ref.watch(requestContextProvider); // 当前请求：services、params、cookies
+  return ctx.get<PostRepo>().latest();
+});
+```
+
+```dart
+// lib/components/post_list.dart
+class PostList extends StatelessComponent {
+  const PostList({super.key});
+
+  @override
+  Component build(BuildContext context) {
+    final posts = context.watch(postsProvider);
+    return ul([for (final post in posts) li([Component.text(post.title)])]);
+  }
+}
+```
+
+- `context.watch` / `context.read` / `context.refresh` 在任意页面和布局组件中均可用。
+- 可通过 `NextJasprConfig.riverpodOverrides`（返回 `List<Override>`）按请求追加覆盖。
+- API 路由和服务端 action 可通过 `createRequestProviderContainer(ctx)`（同样绑定 `requestContextProvider`）使用 provider。
+- 每次渲染都使用新的容器，缓存/路由数据不会跨请求泄漏。
+
+---
+
+## 15. Tailwind
+
+示例与模板默认集成 `jaspr_tailwind: ^0.3.6` 与 `jaspr_riverpod: ^0.4.6`：
+
+```yaml
+dependencies:
+  jaspr_riverpod: ^0.4.6
+dev_dependencies:
+  jaspr_tailwind: ^0.3.6
+  build_runner: ^2.4.0
+```
+
+配置步骤：
+
+1. `web/styles.tw.css` 写入 `@import "tailwindcss";`
+2. `tailwind.config.js` 配置 `content: ['./{app,lib,web}/**/*.dart']`（因为路由位于 `app/`，必须包含）
+3. 在根布局的 `Document.head` 中链接 `/styles.css`
+4. 在 PATH 中安装独立的 `tailwindcss` CLI
+
+`njaspr tailwind` 执行 `dart run build_runner build`（`jaspr_tailwind` builder 使用 Tailwind CLI 编译 `web/**.tw.css`），然后把 `.dart_tool/build/generated/<package>/web/` 中生成的 CSS 复制回 `web/`。`njaspr build` 和 `njaspr dev` 会自动运行该步骤（dev 下文件变更时再次运行）。缺少 `tailwindcss` CLI 时打印警告并跳过；没有 `.tw.css` 文件时为空操作。
+
+> SDK 注意：`jaspr_tailwind 0.3.6` 依赖 `build_modules 5.x`，当前约束 Dart SDK `< 3.13.0`；示例因此固定 `sdk: '>=3.8.0 <3.13.0'`。运行时包本身支持到 `< 4.0.0`。
+
+---
+
+## 16. 软导航与 Loading 骨架屏
+
+完整 HTML 文档会用注释标记包裹每个布局/页面段：
+
+```html
+<!--nj:s:layout:blog--> ... <!--nj:s:page:blog/[slug]--> ... <!--nj:e:page:blog/[slug]--> ... <!--nj:e:layout:blog-->
+```
+
+`<script src="/_nj/client.js" defer>` 拦截同源链接点击并发送：
+
+```
+GET /blog/actions
+X-NextJaspr-Nav: 1
+X-NextJaspr-Segments: <encodeURIComponent(JSON.stringify(["layout:", "layout:blog", "page:blog/[slug]"]))>
+```
+
+服务端找到共享布局前缀，仅把变化子树渲染为片段并返回：
+
+```json
+{
+  "type": "segment",
+  "status": 200,
+  "replace": "page:blog/[slug]",
+  "html": "<!--nj:s:page:blog/[slug]-->...",
+  "title": "Server actions",
+  "description": "...",
+  "meta": {"description": "..."},
+  "state": ["layout:", "layout:blog", "page:blog/[slug]"]
+}
+```
+
+客户端原地替换标记段，更新 `document.title` / `<meta>`，调用 `history.pushState`；遇到错误、重定向、404 或非 JSON 响应时回退到普通导航。导航期间显示进度条。给链接加 `data-nj-reload` 可退出软导航。
+
+Loading 骨架屏：
+
+- 每个页面路由继承最近的 `loading.dart`（沿目录链向上，包含根目录）。
+- 完整文档渲染时会嵌入一次性渲染的骨架 `<template data-nj-loading="loading:blog">` 以及路由表：
+
+```html
+<script type="application/json" id="nj-routes">[{"path":"/blog/[slug]","loading":"loading:blog"}, ...]</script>
+```
+
+- 软导航请求目标前，客户端用 `location.pathname` 匹配该表（最具体路由优先），将当前页面段内容替换为骨架，随后替换为真实响应。没有 loading 的路由保持当前页面并显示进度条。
+- Loading 模块不接收请求上下文，其渲染 HTML 在进程生命周期内缓存。
+
+---
+
+## 17. 测试
+
+### 17.1 使用 `next_jaspr_test`
+
+```dart
+import 'package:next_jaspr/server.dart';
+import 'package:next_jaspr_test/next_jaspr_test.dart';
+import 'package:test/test.dart';
+
+void main() {
+  late TestApp app;
+
+  setUp(() {
+    resetCacheStore();
+    app = testApp(
+      config: buildConfig(),
+      manifest: buildManifest(),
+    );
+  });
+
+  test('home page', () async {
+    final res = await app.get('/');
+    expect(res.statusCode, 200);
+    expect(res.bodyText, contains('Hello'));
+    expect(res.header('x-powered-by'), 'next_jaspr');
+  });
+
+  test('api', () async {
+    final res = await app.post('/api/posts', body: {'title': 'Hi'});
+    expect(res.statusCode, 201);
+    expect(res.json(), isA<Map<String, dynamic>>());
+  });
+}
+```
+
+`testApp({config, manifest, webDir, staticHandler})` 创建一个进程内客户端。`TestApp` 方法：
+
+- `get(path, {headers, cookies})`
+- `post(path, {body, headers, cookies})`
+- `request(method, path, {body, headers, cookies})`
+
+`body` 为 `Map` 或 `List` 时自动 JSON 编码并设置 `content-type: application/json`。`TestResponse` 提供 `statusCode`、`headers`、`bodyText`、`header(name)`、`headerAll(name)`、`cookies`（解析 `set-cookie`）、`json()`。
+
+### 17.2 运行仓库测试与基准
+
+```bash
+(cd packages/next_jaspr_middleware && dart test) # 8 tests: NextURL、headers、cookies、matchers、NextResponse
+(cd packages/next_jaspr && dart test)            # 66 tests: 单元、中间件、行为与属性测试
+(cd packages/next_jaspr_cli && dart test)        # 11 tests: scanner、codegen、create
+(cd examples/blog && dart test)                  # 41 个端到端测试（需要 PostgreSQL）
+(cd examples/blog && dart run benchmark/benchmark.dart) # 进程内 API / prerender / SSR 基准
+```
+
+基准直接测量 shelf handler（不经过 socket），每次迭代使用新的 `Request`，报告 `GET /api/posts`、预渲染页面 HIT 与动态 SSR 页面的吞吐与 p50/p95 延迟。
+
+---
+
+## 18. 构建与部署
+
+```bash
+dart run next_jaspr_cli build
+dart run next_jaspr_cli start
+```
+
+构建产物位于 `build/next_jaspr/`：
+
+- `server`：编译后的原生可执行文件
+- `web/`：静态资源目录
+- `static/`：预渲染页面与 `_manifest.json`
+
+运行时环境变量：
+
+- `NEXT_JASPR_PRERENDER_OUT`：设置时服务器执行预渲染并退出（由 `njaspr build` 使用）。
+- `NEXT_JASPR_PRERENDER_DIR`：覆盖预渲染产物查找目录（相对构建目录/工作目录）。
+- 生产环境建议设置 `config.debug = false`；ORM 生产环境需要 `NJ_ORM_NODE_ID`。
+
+`njaspr start` 以 `build/next_jaspr` 为工作目录运行 `server`；也可直接运行该可执行文件。
+
+---
+
+## 19. 请求处理管线
+
+```
+normalize -> redirect/rewrite rules -> middleware (matcher, next/rewrite/redirect/json) -> static assets -> /_nj endpoints -> one unified route match -> page/API plan -> materialize
+```
+
+- 统一的 `PathPattern` 处理 `[slug]`、`[...rest]`、`:slug`、`:path*`。
+- 所有响应都是 `ResponsePlan`（`RenderedPlan`、`RawPlan`、`RedirectPlan`、`PlainPlan`）；`_materialize` 是唯一把 plan 转换为 shelf `Response` 并合并中间件/页面/cookie/配置响应头的地方。
+- 每次渲染尝试（页面链、错误页、404 页）获得新的 `RenderScope`，失败页面的 `meta`/headers/cookies 不会泄漏到 `error.dart` 或 `not_found.dart`。
+- `RequestContext`（params、locals、services、memo）在中间件、页面、API 和 actions 之间共享。
+- Jaspr 服务端 API 隔离在 `JasprRenderer` 中。
+
+---
+
+## 20. ORM（next_jaspr_orm）
+
+`next_jaspr_orm` 是面向 next_jaspr 的类型安全 PostgreSQL ORM：**应用代码不写 SQL**。当前覆盖 M1–M5 + M6 核心能力，详见 `packages/next_jaspr_orm/README.md` 与 `docs/next_jaspr_orm_design.md`。
+
+### 20.1 实体与代码生成
+
+```dart
+import 'package:next_jaspr_orm/orm.dart';
+
+part 'user.g.dart';
+
+@Table('users')
+class User {
+  const User({
+    required this.id,
+    required this.email,
+    required this.passwordHash,
+    required this.displayName,
+    required this.createdAt,
+    this.version = 0,
+  });
+
+  @Id() // 单列 int 主键 => Snowflake
+  final int id;
+
+  @Column(unique: true, length: 320)
+  final String email;
+
+  @Hidden() // 不进入 toJson()，日志中脱敏
+  @Column(length: 255)
+  final String passwordHash;
+
+  @Column(length: 120)
+  final String displayName;
+
+  @CreatedAt()
+  final DateTime createdAt;
+
+  @Version()
+  final int version;
+}
+```
+
+运行：
+
+```bash
+dart run build_runner build
+```
+
+生成物包括：`Users` 类型化网关（`Users.where(...)`、`Users.all()`、`Users.select(...)`、`Users.findByPk(...)`）、`UserInsert` / `UserPatch`、`User.fromRow`、`User.toJson()`（省略隐藏列、Snowflake id 输出为字符串）。
+
+常用注解：`@Table`、`@Id(strategy: IdStrategy.snowflake | autoIncrement | uuid | assigned)`、`@SnowflakeId`、`@Column`（含 `name`、`type`、`length`、`precision`、`scale`、`unique`、`defaultValue`；`Column.numeric`、`Column.varchar`）、`@Hidden`、`@CreatedAt`、`@UpdatedAt`、`@DeletedAt`、`@Version`、`@ManyToOne`、`@OneToMany`、`@OneToOne`、`@ManyToMany`。
+
+`ColumnType`：`bigint`、`integer`、`text`、`varchar`、`boolean`、`doublePrecision`、`numeric`、`timestamptz`、`date`、`uuid`、`bytea`、`jsonb`、`textArray`、`bigintArray`、`uuidArray`、`inet`、`int4Range`、`timestamptzRange`。
+
+### 20.2 运行时与 CRUD
+
+```dart
+final orm = Orm(
+  OrmConfig(
+    database: PostgresDatabase('postgresql://user@localhost:5432/app'),
+    tables: [Users],
+    snowflake: const SnowflakeConfig(nodeId: 1),
+  ),
+);
+await orm.open();
+await orm.sync(); // 仅开发环境（要求 OrmConfig.debug 为 true）
+
+await orm.run((db) async {
+  final user = await Users.insert(UserInsert(
+    email: 'alex@example.com',
+    passwordHash: hash('secret'),
+    displayName: 'Alex',
+  ));
+
+  final found = await Users.findByPk(user.id);
+  final byEmail = await Users.where((u) => u.email.eq('alex@example.com'))
+      .firstOrNull();
+
+  await Users.where((u) => u.id.eq(user.id)).update(
+    UserPatch(displayName: Optional.set('Alex Updated')),
+  );
+
+  await Users.where((u) => u.id.eq(user.id)).delete(); // 软删除（如实体有 @DeletedAt）
+});
+```
+
+`Orm.run` 在当前 `Zone` 中安装请求作用域的 `OrmSession`；在 next_jaspr 应用中通过 `serveWithOrm` / `orm.wrap` 自动按请求建立会话，因此 `Users.where(...)` 会自动解析当前请求会话。
+
+### 20.3 查询能力
+
+- 单表 CRUD、`insertAll(..., batchSize: 500)`、`upsert(..., conflict: ..., update: ...)`
+- 两到四表类型化连接：`join` / `leftJoin` 链式；聚合 `count/sum/avg/min/max`、`groupBy`、`having`
+- 连接上的 `UPDATE` / `DELETE` 作用于根表（左侧表），支持连接过滤、软删除、乐观锁
+- `IN` 子查询（`inSubquery`）、相关 `EXISTS`（`exists`）
+- 窗口函数：`rowNumber`、`rank`、`lag` 等，支持 `partitionBy` / `orderBy`
+- `FOR UPDATE` / `FOR SHARE`
+- 类型化投影：`select`、`select2`、`select3`、`select4`
+- 乐观锁：`expectVersion(version)` 配合 `@Version`
+- 游标分页：`cursorPage(limit: 20, after: page.nextCursor)`（仅主键游标）
+- 组合主键：多个 `@Id(strategy: IdStrategy.assigned)`，`findByPk((orderId: 7, lineNo: 1))`
+- PG 类型：`textArray`、`inet`、`int4Range`、枚举按名称存储等
+- 诊断：`q.toSqlWithParams(session: ctx.db)`（隐藏列参数显示为 `***`）、`await q.explain(session: ctx.db)`
+
+示例：
+
+```dart
+final rows = await Users
+    .join(Posts, on: (u, p) => u.id.eq(p.authorId))
+    .where((u, p) => p.published.eq(true))
+    .select3((u, p) => (u.email, count(p.id), sum(p.views)))
+    .groupBy((u, p) => [u.email])
+    .having((u, p) => count(p.id).gte(2))
+    .orderBy((u, p) => count(p.id).desc())
+    .toList();
+```
+
+### 20.4 关系
+
+```dart
+class User {
+  // ...
+  @OneToMany(mappedBy: 'author')
+  final List<Post> posts;
+
+  @OneToOne(mappedBy: 'user')
+  final Profile? profile;
+}
+
+class Post {
+  // ...
+  @ManyToOne()
+  final User? author;
+
+  @OneToMany(mappedBy: 'post')
+  final List<Comment> comments;
+
+  @ManyToMany(through: 'post_tags')
+  final List<Tag> tags;
+}
+```
+
+- 嵌套/过滤 `include`：`Users.where(...).include((u) => [u.posts.where((p) => p.published.eq(true)).include((p) => [p.comments])])`
+- 生成的懒加载方法：`await user.loadPosts()`、`await post.loadAuthor()`
+- 级联保存：`await Users.save(draftUser, cascade: true)`
+- 关系图谓词：`any` / `none` / `every`，如 `Posts.where((p) => p.author!.any((u) => u.id.eq(user.id)))`
+- 关系字段必须是同名构造参数，并带 `const []` / `null` 默认值（以便 `fromRow` 无关系加载时构造实体）。`ManyToMany` 需要连接表（如 `post_tags(post_id, tag_id)`）已存在。
+
+### 20.5 与 next_jaspr 集成
+
+```dart
+import 'package:next_jaspr_orm/next_jaspr.dart';
+
+final orm = Orm(
+  OrmConfig(
+    database: PostgresDatabase(env('DATABASE_URL')),
+    tables: [Users, Posts],
+    cacheTags: {Users: {'users'}, Posts: {'posts'}},
+  ),
+);
+
+Future<void> main() async {
+  await orm.serveWithOrm(
+    config: buildConfig(),
+    manifest: buildManifest(),
+  );
+}
+```
+
+- `orm.serveWithOrm` 为每个请求包裹 `OrmSession` Zone，配置 ORM 服务并安装 ORM→HTTP 错误映射，页面、API 和 action 可直接使用 `ctx.db` 与 `Users.where(...)`。当 `NEXT_JASPR_PRERENDER_OUT` 存在（`njaspr build`）时，它会在 ORM 会话内完成预渲染、关闭连接池并返回 `null`。
+- 手动构建 handler 时：向 `createNextJasprHandler` 传入 `config: orm.configure(config)`，并用 `orm.wrap(...)` 包裹 handler。
+- `ctx.db.cachedFor('posts:latest', compute, ttl: ...)`：按缓存读取；配置的 `cacheTags` 在写入提交后失效，回滚的写入不会触发失效。
+- `ctx.db.transaction((tx) async { ... }, isolation: Isolation.serializable, retry: true)`：支持隔离级别、只读、保存点与重试。
+- 错误映射到安全的 HTTP 响应：唯一/外键/乐观锁冲突 → 409；非空/检查约束 → 400；序列化/死锁/连接/超时 → 503。
+- `insert` 使用 `RETURNING`，返回实体包含数据库默认值与触发器结果。
+- 生产环境需设置 `NJ_ORM_NODE_ID`（Snowflake 节点 ID 校验）。`OrmConfig.debug` 控制 `sync()` 保护与开发行为。
+
+### 20.6 迁移
+
+```dart
+// lib/db.dart
+import 'orm/migrations.g.dart';
+
+final orm = Orm(
+  OrmConfig(
+    database: PostgresDatabase(env('DATABASE_URL')),
+    tables: [Users, Posts],
+    migrations: generatedMigrations,
+  ),
+);
+```
+
+```dart
+// bin/db.dart
+import 'package:my_app/db.dart';
+
+Future<void> main(List<String> args) => orm.runCli(args);
+```
+
+```bash
+njaspr db generate     # 将元数据与 .nj_orm/schema.json 对比并写出迁移
+njaspr db migrate      # 应用待执行迁移（--dry-run、--allow-destructive）
+njaspr db rollback     # 回滚最近迁移（--steps=N、--allow-destructive）
+njaspr db status       # 显示已应用/待执行版本
+njaspr db reset --force
+```
+
+- 生成的迁移使用类型化 DSL（`ctx.createTable`、`ctx.addColumn` 等）；数据迁移可使用 `ctx.query(Users).where(...).update(...)`。
+- 迁移通过 PostgreSQL advisory lock 串行化，校验已应用历史的 checksum。
+- 破坏性 DDL（`dropTable` / `dropColumn` / `alterColumn`）需要 `--allow-destructive`。
+- `orm.sync()` 仍是开发辅助，仅当 `OrmConfig.debug` 为 true 时可用。
+
+### 20.7 ORM 测试
+
+需要 PostgreSQL：
+
+```bash
+cd examples/orm_basic
+dart pub get
+dart run build_runner build
+TEST_DATABASE_URL='postgresql://postgres@127.0.0.1:5432/orm_test' dart test
+```
+
+本地 M1 夹具使用 `127.0.0.1:55432/nj_orm_test`。
+
+### 20.8 0.1 有意不包含
+
+CTE / 集合操作、四表以上连接、JSONB 路径/数组/全文谓词、自定义 `Codec` / `@JsonColumn` / `@Uuid` / `@Enumerated` 注解、索引/约束注解、`update/delete ... returning`、多列 keyset 游标。`cursorPage` 仅支持主键游标；连接支持 2–4 张表。
+
+---
+
+## 21. 当前限制
+
+- 没有客户端组件水合；客户端运行时是一个内嵌于包内的小型原生 JS 脚本（`client_runtime.dart`），负责软导航、loading 骨架屏和渐进增强 action 表单（带原生 POST + 303 回退）。
+- `loading.dart` 是页面级（最近祖先），不支持按布局独立 loading。流式 SSR 和软导航期间的 `Document.head` 标签替换尚未实现。
+- Jaspr 在 SSR 渲染时会打印缺少 `.client.dart` 的警告；纯 SSR 模式下无害。
+- 在较慢的机器上 JIT `dart run` 启动慢；`njaspr dev` 通过预编译 kernel 快照（`.next_jaspr/dev_server.dill`）加快启动/重启。
+- 无 `.next_jaspr` 或 `bin/server.dart` 时 CLI 会给出明确错误；`dev` 需要 `bin/server.dart` 调用 `startNextJaspr(...)`（错误信息提示为 `runNextJaspr(...)`，但预渲染模式要求 `startNextJaspr`）。

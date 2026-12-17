@@ -1,0 +1,7 @@
+query_compile | ops/s=22021 us/op=45.41 sink=9900000
+select_orm | ops/s=153.3 p50_us=6013.0 p95_us=9655.0
+select_raw | ops/s=197.2 p50_us=4132.0 p95_us=9770.0
+insert_orm | ops/s=169.7 p50_us=4992.0 p95_us=9714.0
+insert_raw | ops/s=193.7 p50_us=4520.0 p95_us=8776.0
+batch_insert_orm_10k | rows=10000 ms=2906 rows/s=3440
+batch_insert_raw_10k | rows=10000 ms=2732 rows/s=3660

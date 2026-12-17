@@ -1,0 +1,420 @@
+# next_jaspr_orm
+
+Type-safe PostgreSQL ORM for next_jaspr. **Application code never writes SQL.**
+
+Current slice: **M1–M5 + M6 core**:
+
+- single-table CRUD, Snowflake default ids, `@Hidden`, `sync` (debug only), request-scoped sessions
+- typed two- to four-table joins (`join/leftJoin/...` chained), aggregates (`count/sum/avg/min/max`), `group by/having`
+- joined `UPDATE` / `DELETE` targeting the root table (join filters, soft delete, optimistic lock)
+- `IN` subqueries, correlated `EXISTS`
+- window functions (`rowNumber`, `rank`, `lag`...)
+- `FOR UPDATE / FOR SHARE`
+- typed projections (`select`, `select2`, `select3`, `select4`)
+- batch insert, upsert, optimistic locking, cursor pagination
+- next_jaspr `ctx.db`, `ctx.db.transaction` (isolation / read-only / savepoints / retry),
+  `ctx.db.cachedFor`, `cacheTags` invalidation after commit, `orm.configure`, `orm.serveWithOrm`
+- ORM-to-HTTP error mapping (`mapOrmErrorToHttp`) for API routes, actions and pages
+- composite primary keys, PG arrays / `inet` / ranges, enums
+- relations: `@ManyToOne`, `@OneToMany`, `@OneToOne`, `@ManyToMany`; nested/filtered `include`,
+  generated lazy loaders (`loadPosts()` / `loadAuthor()` ...), cascade save (`save(entity, cascade: true)`),
+  and relation graph predicates (`any` / `none` / `every`)
+- migrations: schema snapshot diff, generated Dart migrations, advisory-locked runner,
+  checksum verification, destructive-operation guard, rollback, typed data migrations,
+  `njaspr db` CLI
+- diagnostics: `toSqlWithParams()` (hidden values redacted), `explain()`
+
+Deliberately out of scope for 0.1 (uncommon; revisit only if a real app needs them):
+CTE / set operations, joins deeper than four tables, JSONB path / array / full-text predicates,
+custom `Codec` / `@JsonColumn` / `@Uuid` / `@Enumerated` annotations, index/constraint
+annotations, `update/delete ... returning`, multi-column keyset cursors. `cursorPage` stays
+primary-key-only; joins cover two to four tables.
+
+## Packages
+
+| Path | Purpose |
+| --- | --- |
+| `packages/next_jaspr_orm` | Runtime: annotations, metadata, query DSL, PostgreSQL driver, sessions |
+| `packages/next_jaspr_orm_codegen` | `build_runner` generator (`@Table` → table/columns/insert/patch/JSON) |
+| `examples/orm_basic` | M1 fixture + PostgreSQL integration tests |
+
+## Entity
+
+```dart
+import 'package:next_jaspr_orm/orm.dart';
+
+part 'user.g.dart';
+
+@Table('users')
+class User {
+  const User({
+    required this.id,
+    required this.email,
+    required this.passwordHash,
+    required this.displayName,
+    required this.createdAt,
+    this.version = 0,
+  });
+
+  @Id() // int single-column primary key => Snowflake
+  final int id;
+
+  @Column(unique: true, length: 320)
+  final String email;
+
+  @Hidden() // never enters toJson(), redacted in logs
+  @Column(length: 255)
+  final String passwordHash;
+
+  @Column(length: 120)
+  final String displayName;
+
+  @CreatedAt()
+  final DateTime createdAt;
+
+  @Version()
+  final int version;
+}
+```
+
+Generate with `build_runner`:
+
+```bash
+dart run build_runner build
+```
+
+Generated code provides:
+
+- `Users` typed gateway (`Users.where(...)`, `Users.all()`, `Users.select(...)`, `Users.findByPk(...)`)
+- `UserInsert` / `UserPatch`
+- `User.fromRow`
+- `User.toJson()` (hidden columns omitted, Snowflake ids as strings)
+
+## Runtime
+
+```dart
+final orm = Orm(
+  OrmConfig(
+    database: PostgresDatabase('postgresql://user@localhost:5432/app'),
+    tables: [Users],
+    snowflake: const SnowflakeConfig(nodeId: 1),
+  ),
+);
+await orm.open();
+await orm.sync(); // development only
+
+await orm.run((db) async {
+  final user = await Users.insert(UserInsert(
+    email: 'alex@example.com',
+    passwordHash: hash('secret'),
+    displayName: 'Alex',
+  ));
+
+  print(user.toJson()); // password_hash is absent
+
+  final found = await Users.findByPk(user.id);
+  final byEmail = await Users.where((u) => u.email.eq('alex@example.com'))
+      .firstOrNull();
+
+  await Users.where((u) => u.id.eq(user.id)).update(
+    UserPatch(displayName: Optional.set('Alex Updated')),
+  );
+
+  await Users.where((u) => u.id.eq(user.id)).delete(); // soft delete
+});
+```
+
+`Orm.run` installs a request-scoped `OrmSession` in the current `Zone`. In a
+next_jaspr app, the integration layer will wrap each request with the same
+mechanism so `Users.where(...)` resolves the current request session
+automatically.
+
+## Joins, aggregates and subqueries
+
+```dart
+final rows = await Users
+    .join(Posts, on: (u, p) => u.id.eq(p.authorId))
+    .where((u, p) => p.published.eq(true))
+    .select3((u, p) => (u.email, count(p.id), sum(p.views)))
+    .groupBy((u, p) => [u.email])
+    .having((u, p) => count(p.id).gte(2))
+    .orderBy((u, p) => count(p.id).desc())
+    .toList();
+
+final aliceIds = Users
+    .select((u) => u.id)
+    .where((u) => u.email.eq('alice@example.com'));
+
+final posts = await Posts
+    .where((p) => p.authorId.inSubquery(aliceIds))
+    .toList();
+
+final outer = Users.as('u');
+final inner = Posts.as('p');
+final active = await outer
+    .where((u) => exists(inner.where((p) => p.authorId.eq(u.id))))
+    .select((u) => u.email)
+    .toList();
+
+final ranked = await Posts
+    .select2((p) => (
+      p.title,
+      rowNumber().over(
+        partitionBy: [p.authorId],
+        orderBy: [p.views.desc()],
+      ),
+    ))
+    .toList();
+```
+
+## Batch, upsert, locking and cursors
+
+```dart
+await Users.insertAll([UserInsert(...), UserInsert(...)], batchSize: 500);
+
+final rows = await Users.upsert(
+  [UserInsert(email: 'a@x.com', ...)],
+  conflict: (u) => [u.email],
+  update: (u) => [u.displayName, u.balance],
+);
+
+await Users.where((u) => u.id.eq(id))
+    .expectVersion(version)
+    .update(UserPatch(displayName: Optional.set('New')));
+
+final page = await Users.where((u) => u.deletedAt.isNull())
+    .cursorPage(limit: 20);
+
+final next = await Users.all().cursorPage(
+  limit: 20,
+  after: page.nextCursor,
+);
+```
+
+## next_jaspr integration
+
+```dart
+import 'package:next_jaspr_orm/next_jaspr.dart';
+
+final orm = Orm(
+  OrmConfig(
+    database: PostgresDatabase(env('DATABASE_URL')),
+    tables: [Users, Posts],
+  ),
+);
+
+Future<void> main() async {
+  await orm.serveWithOrm(
+    config: buildConfig(),
+    manifest: buildManifest(),
+  );
+}
+```
+
+`serveWithOrm` wraps every request in an `OrmSession` Zone, configures ORM
+services and installs the ORM-to-HTTP error mapper, so pages, API routes and
+actions can use `ctx.db` and `Users.where(...)` directly. During `njaspr build`
+(`NEXT_JASPR_PRERENDER_OUT` set) it runs prerendering inside the ORM wrapper,
+closes the pool and returns `null` instead of serving. If you build the
+handler yourself, pass `config: orm.configure(config)` to
+`createNextJasprHandler` and wrap the handler with `orm.wrap(...)`.
+
+```dart
+// cache tags are invalidated after writes commit; rolled-back writes do not invalidate
+final orm = Orm(
+  OrmConfig(
+    database: PostgresDatabase(env('DATABASE_URL')),
+    tables: [Users, Posts],
+    cacheTags: {Users: {'users'}, Posts: {'posts'}},
+  ),
+);
+
+final posts = await ctx.db.cachedFor(
+  'posts:latest',
+  () => Posts.where((p) => p.published.eq(true)).toList(),
+  ttl: const Duration(seconds: 30),
+);
+
+final user = await ctx.db.transaction(
+  (tx) async {
+    final created = await Users.insert(UserInsert(...), session: tx);
+    await Posts.insert(PostInsert(authorId: created.id, ...), session: tx);
+    return created;
+  },
+  isolation: Isolation.serializable,
+  retry: true,
+);
+```
+
+Errors map to safe HTTP responses: unique/foreign-key/optimistic-lock → 409,
+not-null/check → 400, serialization/deadlock/connection/timeout → 503.
+
+`insert` uses `RETURNING` so database defaults/triggers are reflected in the
+returned entity. `OrmConfig.debug` also guards `sync()` and Snowflake node-id
+validation (`NJ_ORM_NODE_ID`, required in production).
+
+Diagnostics:
+
+```dart
+final q = Users.where((u) => u.passwordHash.eq(secret));
+final preview = q.toSqlWithParams(session: ctx.db);
+// preview.parameters has '***' for hidden columns
+print(await q.explain(session: ctx.db));
+```
+
+```dart
+final page = PageModule(
+  load: (ctx) async {
+    final posts = await Posts.where((p) => p.published.eq(true)).toList();
+    return PostList(posts: posts);
+  },
+);
+```
+
+## Composite keys and PostgreSQL types
+
+```dart
+@Table('order_items')
+class OrderItem {
+  @Id(strategy: IdStrategy.assigned)
+  final int orderId;
+
+  @Id(strategy: IdStrategy.assigned)
+  final int lineNo;
+
+  @Column()
+  final int quantity;
+}
+
+final item = await OrderItems.findByPk((orderId: 7, lineNo: 1));
+```
+
+```dart
+@Column(type: ColumnType.textArray)
+final List<String> tags;          // text[]
+
+@Column(type: ColumnType.inet)
+final String ip;                  // inet, read as host(ip)
+
+@Column(type: ColumnType.int4Range)
+final Range<int> span;            // IntRange
+
+@Column()
+final Role role;                  // enum stored by name
+```
+
+## Joins, relations and cascade saves
+
+Three- and four-table joins chain from `Query2`:
+
+```dart
+final rows = await Users
+    .join(Posts, on: (u, p) => u.id.eq(p.authorId))
+    .join(Comments, on: (u, p, c) => p.id.eq(c.postId))
+    .where((u, p, c) => c.body.contains('hello'))
+    .select3((u, p, c) => (u.email, p.title, c.body))
+    .toList();
+```
+
+Joined `UPDATE` / `DELETE` apply to the root (left) table and use the join as a
+key subquery, so outer/soft-delete filters behave like the equivalent SELECT:
+
+```dart
+await Users
+    .leftJoin(Posts, on: (u, p) => u.id.eq(p.authorId))
+    .where((u, p) => p.id.isNull())
+    .update(UserPatch(displayName: Optional.set('No posts')));
+```
+
+Declare relations on entities (they are skipped by columns/JSON):
+
+```dart
+class User {
+  // ...
+  @OneToMany(mappedBy: 'author')
+  final List<Post> posts;
+
+  @OneToOne(mappedBy: 'user')
+  final Profile? profile;
+}
+
+class Post {
+  // ...
+  @ManyToOne()
+  final User? author;
+
+  @OneToMany(mappedBy: 'post')
+  final List<Comment> comments;
+
+  @ManyToMany(through: 'post_tags')
+  final List<Tag> tags;
+}
+```
+
+Nested/filtered include, lazy loaders and relation predicates:
+
+```dart
+final user = await Users.where((u) => u.email.eq(email))
+    .include((u) => [u.posts.where((p) => p.published.eq(true)).include((p) => [p.comments])])
+    .firstOrNull();
+
+final posts = await user!.loadPosts();       // lazy relation loader
+final authors = await Posts.where((p) => p.author!.any((u) => u.id.eq(user.id))).toList();
+
+final saved = await Users.save(draftUser, cascade: true); // persists posts/comments/profile
+```
+
+Relation fields must be constructor parameters matching their field names (with
+`const []` / `null` defaults so `fromRow` can construct entities without loading
+relations). `ManyToMany` requires the join table (e.g. `post_tags(post_id, tag_id)`)
+to exist.
+
+## Migrations
+
+```dart
+// lib/db.dart
+import 'orm/migrations.g.dart';
+
+final orm = Orm(
+  OrmConfig(
+    database: PostgresDatabase(env('DATABASE_URL')),
+    tables: [Users, Posts],
+    migrations: generatedMigrations,
+  ),
+);
+```
+
+```dart
+// bin/db.dart
+import 'package:my_app/db.dart';
+
+Future<void> main(List<String> args) => orm.runCli(args);
+```
+
+```bash
+njaspr db generate   # diff metadata against .nj_orm/schema.json, write migration
+njaspr db migrate    # apply pending migrations (--dry-run, --allow-destructive)
+njaspr db rollback   # revert recent migrations (--steps=N, --allow-destructive)
+njaspr db status     # show applied / pending versions
+njaspr db reset --force
+```
+
+Generated migrations use the typed DSL (`ctx.createTable`, `ctx.addColumn`, ...);
+data migrations can use `ctx.query(Users).where(...).update(...)`.
+Migrations are serialized with a PostgreSQL advisory lock, checksum-verified
+against applied history, and destructive DDL (`dropTable`/`dropColumn`/
+`alterColumn`) requires `--allow-destructive`. `orm.sync()` remains a
+development helper and throws unless `OrmConfig.debug` is true.
+
+## Tests
+
+Requires PostgreSQL:
+
+```bash
+cd examples/orm_basic
+dart pub get
+dart run build_runner build
+TEST_DATABASE_URL='postgresql://postgres@127.0.0.1:5432/orm_test' dart test
+```
+
+The local M1 fixture uses `127.0.0.1:55432/nj_orm_test`.

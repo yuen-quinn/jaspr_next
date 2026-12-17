@@ -1,0 +1,19 @@
+name: orm_basic
+description: Minimal next_jaspr_orm example and M1 test fixture.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+
+dependencies:
+  next_jaspr_orm:
+    path: ../../packages/next_jaspr_orm
+
+dev_dependencies:
+  lints: ^6.0.0
+  postgres: ^3.7.0
+  build_runner: ^2.11.0
+  next_jaspr_orm_codegen:
+    path: ../../packages/next_jaspr_orm_codegen
+  test: ^1.25.0

@@ -1,0 +1,22 @@
+name: next_jaspr_orm
+description: Type-safe PostgreSQL ORM for next_jaspr. No SQL in application code.
+version: 0.1.0-dev.1
+publish_to: none
+
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+
+dependencies:
+  collection: ^1.19.0
+  decimal: ^3.0.0
+  meta: ^1.16.0
+  path: ^1.9.0
+  postgres: ^3.7.0
+  shelf: ^1.4.0
+  uuid: ^4.5.0
+  next_jaspr:
+    path: ../next_jaspr
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

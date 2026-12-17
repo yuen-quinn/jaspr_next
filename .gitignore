@@ -1,0 +1,16 @@
+# Dart tooling and build outputs
+.dart_tool/
+.packages
+build/
+coverage/
+*.dill
+
+# Local environment
+.env
+.env.*
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.iml

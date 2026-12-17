@@ -1,0 +1,27 @@
+name: blog_example
+description: Example application built with next_jaspr.
+version: 0.1.0
+publish_to: none
+environment:
+  # jaspr_tailwind 0.3.6 -> build_modules 5.x currently caps the SDK below 3.13.
+  sdk: '>=3.8.0 <3.13.0'
+
+dependencies:
+  next_jaspr:
+    path: ../../packages/next_jaspr
+  next_jaspr_orm:
+    path: ../../packages/next_jaspr_orm
+  jaspr: ^0.23.5
+  jaspr_riverpod: ^0.4.6
+  http: ^1.2.0
+
+dev_dependencies:
+  next_jaspr_cli:
+    path: ../../packages/next_jaspr_cli
+  next_jaspr_test:
+    path: ../../packages/next_jaspr_test
+  next_jaspr_orm_codegen:
+    path: ../../packages/next_jaspr_orm_codegen
+  jaspr_tailwind: ^0.3.6
+  build_runner: ^2.4.0
+  test: ^1.25.0
