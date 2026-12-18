@@ -133,6 +133,28 @@ jaspr_next app, the integration layer will wrap each request with the same
 mechanism so `Users.where(...)` resolves the current request session
 automatically.
 
+### Table prefix
+
+```dart
+final orm = Orm(
+  OrmConfig(
+    database: PostgresDatabase(env('DATABASE_URL')),
+    tables: [Users, Posts],
+    tablePrefix: 'app_',
+    migrations: generatedMigrations,
+  ),
+);
+```
+
+With `tablePrefix`, all SQL emitted by the ORM targets `app_users`,
+`app_posts`, etc. This covers CRUD, joins, subqueries, relations (including
+many-to-many join tables), `sync`, migrations, migration history
+(`app__nj_orm_migrations`), vector index names, and `resetDatabase()`.
+Generated gateways, schema snapshots and generated migration files keep using
+logical table names; the prefix is applied at runtime by the dialect. Prefixes
+cannot contain quotes, dots or whitespace. Changing a prefix on an existing
+database requires a manual table/index rename migration.
+
 ## Joins, aggregates and subqueries
 
 ```dart

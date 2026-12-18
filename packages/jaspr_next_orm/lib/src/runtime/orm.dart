@@ -16,11 +16,23 @@ import 'snowflake.dart';
 
 /// The ORM handle: owns the connection pool, Snowflake generator and table metadata.
 final class Orm {
-  Orm(this.config) : snowflake = Snowflake(_resolveSnowflake(config));
+  Orm(this.config) : snowflake = Snowflake(_resolveSnowflake(config)) {
+    _validateTablePrefix(config.tablePrefix);
+  }
 
   final OrmConfig config;
   final Snowflake snowflake;
   late final PostgresDriver driver = PostgresDriver(config.database);
+
+  static void _validateTablePrefix(String prefix) {
+    if (prefix.contains('"') || prefix.contains('.') || prefix.contains(' ')) {
+      throw ArgumentError.value(
+        prefix,
+        'tablePrefix',
+        'must not contain quotes, dots or whitespace',
+      );
+    }
+  }
 
   static SnowflakeConfig _resolveSnowflake(OrmConfig config) {
     final raw = Platform.environment['NJ_ORM_NODE_ID']?.trim();
@@ -44,7 +56,8 @@ final class Orm {
     return config.snowflake;
   }
 
-  static const PostgresDialect _dialect = PostgresDialect();
+  PostgresDialect get _dialect =>
+      PostgresDialect(tablePrefix: config.tablePrefix);
   static const String _migrationTable = '_nj_orm_migrations';
   static final RegExp _migrationFile = RegExp(r'^migration_(\d+)\.dart$');
 
@@ -96,7 +109,8 @@ final class Orm {
     var vectorExtensionEnsured = false;
     final seen = <String>{};
     for (final table in config.tables) {
-      final qualified = table.qualifiedName;
+      final qualified =
+          '${table.schema ?? 'public'}.${_dialect.physicalTableName(table.name)}';
       if (!seen.add(qualified)) {
         throw StateError('Duplicate table metadata for "$qualified".');
       }
@@ -122,7 +136,7 @@ final class Orm {
       final rows = await driver.query(
         'SELECT column_name FROM information_schema.columns '
         r'WHERE table_schema = $1 AND table_name = $2',
-        [table.schema ?? 'public', table.name],
+        [table.schema ?? 'public', _dialect.physicalTableName(table.name)],
       );
       final existing = {for (final row in rows) row['column_name'] as String};
       final target = _dialect.qualifiedTable(table.name, table.schema);
@@ -165,7 +179,11 @@ final class Orm {
         'JOIN pg_am am ON am.oid = i.relam '
         'JOIN pg_opclass opc ON opc.oid = ix.indclass[0] '
         'WHERE nt.nspname = \$1 AND t.relname = \$2 AND i.relname = \$3',
-        [schema.schema, schema.name, index.name],
+        [
+          schema.schema,
+          _dialect.physicalTableName(schema.name),
+          _dialect.physicalIndexName(index.name),
+        ],
       );
       final expectedOptions = switch (index.method) {
         VectorIndexMethod.hnsw => [
@@ -186,7 +204,7 @@ final class Orm {
       if (matches) continue;
       if (existing.isNotEmpty) {
         await driver.execute(
-          'DROP INDEX IF EXISTS ${_dialect.qualifiedTable(index.name, schema.schema)}',
+          'DROP INDEX IF EXISTS ${_dialect.qualifiedIndex(index.name, schema.schema)}',
         );
       }
       await driver.execute(
@@ -315,6 +333,7 @@ final class Orm {
         await conn.transaction((tx) async {
           final ctx = MigrationContext.internalWithOptions(
             tx,
+            dialect: _dialect,
             allowDestructive: allowDestructive,
           );
           final session = OrmSession.internal(
@@ -361,6 +380,7 @@ final class Orm {
         await conn.transaction((tx) async {
           final ctx = MigrationContext.internalWithOptions(
             tx,
+            dialect: _dialect,
             allowDestructive: allowDestructive,
           );
           final session = OrmSession.internal(

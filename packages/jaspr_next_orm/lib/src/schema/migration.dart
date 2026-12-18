@@ -156,7 +156,7 @@ final class MigrationContext {
       'JOIN pg_namespace n ON n.oid = c.relnamespace '
       'WHERE n.nspname = \$1 AND c.relname = \$2 AND a.attname = \$3 '
       'AND a.attnum > 0 AND NOT a.attisdropped',
-      [targetSchema, table, column.name],
+      [targetSchema, dialect.physicalTableName(table), column.name],
     );
     if (current.isNotEmpty) {
       final oldType = current.first['type'] as String?;
@@ -207,7 +207,7 @@ final class MigrationContext {
   Future<void> dropIndex(String name, {String? schema}) {
     _requireDestructive('drop index "$name"');
     return _executor.execute(
-      'DROP INDEX IF EXISTS ${dialect.qualifiedTable(name, schema ?? 'public')}',
+      'DROP INDEX IF EXISTS ${dialect.qualifiedIndex(name, schema ?? 'public')}',
     );
   }
 
@@ -257,7 +257,7 @@ Future<void> ensureEnumType(
     [type.schema, type.name],
   );
   final existing = {for (final row in rows) row['enumlabel'] as String};
-  final qualified = dialect.qualifiedTable(type.name, type.schema);
+  final qualified = dialect.qualifiedName(type.name, type.schema);
   for (final value in type.values) {
     if (existing.contains(value)) continue;
     await executor.execute(
@@ -268,12 +268,12 @@ Future<void> ensureEnumType(
 
 String buildCreateEnumTypeSql(NativeEnumType type, PostgresDialect dialect) {
   final values = type.values.map(_literal).join(', ');
-  return 'CREATE TYPE ${dialect.qualifiedTable(type.name, type.schema)} '
+  return 'CREATE TYPE ${dialect.qualifiedName(type.name, type.schema)} '
       'AS ENUM ($values)';
 }
 
 String buildDropEnumTypeSql(NativeEnumType type, PostgresDialect dialect) =>
-    'DROP TYPE IF EXISTS ${dialect.qualifiedTable(type.name, type.schema)}';
+    'DROP TYPE IF EXISTS ${dialect.qualifiedName(type.name, type.schema)}';
 
 /// Drops [type] only when no remaining column still references it.
 Future<void> dropEnumTypeIfUnused(
@@ -352,7 +352,7 @@ String buildCreateIndexSql({
       'm = ${index.m}, ef_construction = ${index.efConstruction}',
     VectorIndexMethod.ivfflat => 'lists = ${index.lists}',
   };
-  return 'CREATE INDEX IF NOT EXISTS ${dialect.quote(index.name)} '
+  return 'CREATE INDEX IF NOT EXISTS ${dialect.quote(dialect.physicalIndexName(index.name))} '
       'ON ${dialect.qualifiedTable(table, schema ?? 'public')} '
       'USING $using (${dialect.quote(index.column)} ${index.metric.indexOpclass}) '
       'WITH ($options)';

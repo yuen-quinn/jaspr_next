@@ -975,6 +975,21 @@ final orm = Orm(
 await orm.open();
 await orm.sync(); // 仅开发环境（要求 OrmConfig.debug 为 true）
 
+// 表前缀：实际表名/索引名变为 app_users、app_users_embedding_idx 等
+// OrmConfig(..., tablePrefix: 'app_')
+```
+
+配置 `OrmConfig(tablePrefix: 'app_')` 后：
+
+- 所有查询、join、子查询、关系 `include` / `any` / `none` / `every`、多对多中间表、`insert/update/delete/upsert` 都访问物理表 `app_<逻辑表名>`。
+- `sync`、迁移 DDL、迁移历史表（`app__nj_orm_migrations`）和向量索引名同样带前缀；`resetDatabase()` 清理带前缀的表。
+- 实体类、生成的网关、`TableSchema` 快照与生成的迁移代码仍使用逻辑表名（例如 `Users` → `users`），快照不随前缀变化；如需修改已有数据库的前缀，请先在迁移中重命名表/索引或保留原配置。
+- 前缀不得包含引号、点号或空白字符。
+
+```dart
+// 继续使用逻辑名即可
+await Users.where((u) => u.email.eq('alex@example.com')).toList();
+
 await orm.run((db) async {
   final user = await Users.insert(UserInsert(
     email: 'alex@example.com',

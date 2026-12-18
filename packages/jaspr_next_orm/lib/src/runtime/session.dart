@@ -192,7 +192,8 @@ final class OrmSession {
   Future<T> run<T>(FutureOr<T> Function() body) =>
       runZoned(() async => await body(), zoneValues: {#njOrmSession: this});
 
-  PostgresDialect get dialect => const PostgresDialect();
+  PostgresDialect get dialect =>
+      PostgresDialect(tablePrefix: orm.config.tablePrefix);
 
   void _ensureWritable() {
     if (readOnly) throw const OrmReadOnlyError();
@@ -1068,6 +1069,7 @@ final class OrmSession {
     placeholder: dialect.placeholder,
     rootAlias: 't0',
     tableAliases: tableAliases,
+    dialect: dialect,
   );
 
   void _applyInsertDefaults(

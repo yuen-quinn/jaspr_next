@@ -72,6 +72,12 @@ M5 已完成：
 - 事务内 `setVectorSearchOptions(efSearch, ivfflatProbes)`（`SET LOCAL`）
 - 约束：v1 仅支持 `vector(n)`；HNSW/IVFFlat 向量索引最多 2000 维；暂不包含 `halfvec` / `sparsevec` / `bit`
 
+表前缀已完成：
+
+- `OrmConfig.tablePrefix`：逻辑表名/索引名在方言层统一加前缀，覆盖查询、join、子查询、关系与多对多中间表、CRUD/upsert、`sync`、迁移 DDL、迁移历史表、向量索引名与 `resetDatabase()`
+- 实体、生成网关、schema 快照与生成迁移代码保持逻辑表名，前缀在运行期应用；已有数据库修改前缀需手工迁移
+- 校验前缀不得包含引号、点号或空白字符
+
 已补齐（M6 收口）：
 - `ctx.db.transaction`：隔离级别、readOnly、嵌套 `SAVEPOINT`、可重试异常自动重试
 - `OrmConfig.cacheTags` + 提交后 `revalidateTag`；回滚不失效；`ctx.db.cachedFor`

@@ -17,6 +17,7 @@ final class OrmConfig {
     required this.database,
     required this.tables,
     this.migrations = const [],
+    this.tablePrefix = '',
     this.snowflake = const SnowflakeConfig(),
     this.debug = false,
     this.cacheTags = const {},
@@ -25,6 +26,12 @@ final class OrmConfig {
   final PostgresDatabase database;
   final List<TableMetadata> tables;
   final List<Migration> migrations;
+
+  /// Prefix prepended to physical table and index names (for example `app_`).
+  ///
+  /// Generated entity names, SQL DSL table names and schema snapshots keep
+  /// using logical names; PostgreSQL sees `<tablePrefix><logicalName>`.
+  final String tablePrefix;
   final SnowflakeConfig snowflake;
 
   /// Enables dev-only behaviour such as non-fatal Snowflake node defaults.
