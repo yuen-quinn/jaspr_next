@@ -23,4 +23,13 @@ final orm = Orm(
   ),
 );
 
+/// Returns the active ORM session, falling back to the app-wide session.
+OrmSession ormSession() {
+  try {
+    return OrmSession.current;
+  } on OrmNotInitializedError {
+    return orm.session;
+  }
+}
+
 Future<void> main(List<String> args) => orm.runCli(args);

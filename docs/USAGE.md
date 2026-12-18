@@ -42,7 +42,7 @@ jaspr_next 是一个面向 Dart + [Jaspr](https://pub.dev/packages/jaspr)（`jas
 ## 1. 环境要求
 
 - Dart SDK：运行时与模板使用最新 Jaspr 0.24 体系，要求 **Dart 3.13+**（`sdk: ^3.13.0`）。
-- 模板依赖 `jaspr: ^0.24.0-beta.3`、`jaspr_riverpod: ^0.5.0-beta-1`。
+- 框架依赖 `jaspr_riverpod: ^0.5.0-beta-1`；脚手架依赖 `jaspr: ^0.24.0-beta.3`，需要自定义 provider 时再显式添加 `jaspr_riverpod`。
 - Tailwind 构建直接调用系统 PATH 中存在独立的 `tailwindcss` CLI（不再依赖 `jaspr_tailwind` builder）。
 - ORM 需要 PostgreSQL。
 
@@ -67,9 +67,9 @@ dart run jaspr_next_cli dev
   - `lib/app/` 下的路由树（`page.dart`、`layout.dart`、`loading.dart`、`error.dart`、`not_found.dart`、blog/todos 路由、`(marketing)/about/page.dart`）
   - API 路由 `lib/app/api/posts/route.dart` 与 `lib/app/api/posts/[id]/route.dart`
   - `lib/middleware.dart`：Next.js 风格中间件（`NextResponse.next/redirect`、响应头、cookie、matcher），与 `lib/app/` 同级
-  - `lib/db.dart`（通过 `jaspr_next_env` 的 `env('DATABASE_URL')` 读取配置、缓存标签，同时是 `jaspr_next db ...` 的数据库 CLI 入口）、`lib/models/post.dart` / `todo.dart` + 预生成的 `.g.dart`、`lib/services/post_repo.dart` / `todo_repo.dart` 仓库类、`lib/features/<feature>/{*_loader,*_view}.dart`、`lib/shared/components/post_list.dart`、`lib/actions/todos.dart`
-  - `lib/providers.dart`：使用 `requestContextProvider` 的 Riverpod provider
-  - 依赖 `jaspr_next_env`、`jaspr_next_orm`、`jaspr: ^0.24.0-beta.3`、`jaspr_riverpod: ^0.5.0-beta-1`，开发依赖 `jaspr_next_orm_codegen`、`build_runner`、`lints`
+  - `lib/data/posts.dart` / `todos.dart`：数据访问函数；`lib/db.dart`（通过 `jaspr_next_env` 的 `env('DATABASE_URL')` 读取配置、缓存标签、`ormSession()`，同时是 `jaspr_next db ...` 的数据库 CLI 入口）
+  - `lib/models/post.dart` / `todo.dart` + 预生成的 `.g.dart`、`lib/components/post_list.dart`、`lib/app/todos/actions.dart`
+  - 依赖 `jaspr_next_env`、`jaspr_next_orm`、`jaspr: ^0.24.0-beta.3`，开发依赖 `jaspr_next_orm_codegen`、`build_runner`、`lints`
   - 标准 Jaspr 项目文件：`analysis_options.yaml`、`web/favicon.ico`、`web/images/logo.svg`，以及 `pubspec.yaml` 中的 `jaspr: mode: server / styles: standalone`
   - `web/styles.tw.css`、`tailwind.config.js`（扫描 `lib/`、`web/`）
   - `bin/server.dart`（通过 `orm.serveWithOrm(...)` 启动 jaspr_next 后端适配器）、`jaspr_next.config.dart`（读取 `PORT` / `JASPR_NEXT_DEBUG`）、`Dockerfile` / `.dockerignore`、`.env.example`、测试和 README
@@ -101,7 +101,7 @@ dart run jaspr_next_cli tailwind  # 使用 tailwindcss CLI 编译 web/*.tw.css
 
 | 命令 | 说明 | 常用参数 |
 | --- | --- | --- |
-| `create <dir>` | 创建带 ORM 数据库、中间件、Riverpod 与 Tailwind 默认配置的新项目 | `--framework-path <path>`、`--force` |
+| `create <dir>` | 创建带 ORM 数据库、中间件与 Tailwind 配置的新项目 | `--framework-path <path>`、`--force` |
 | `codegen` | 扫描 `lib/app/` 路由和 `lib/` action 文件，生成 `.jaspr_next/*.g.dart` | `--root <dir>`、`--app-dir <dir>` |
 | `routes` | 不生成文件，直接打印页面、API 与 actions 表 | `--root`、`--app-dir` |
 | `dev` | 生成代码、启动服务器并在 Dart 文件变更时重新生成/重启 | `--root`、`--app-dir` |
@@ -126,27 +126,28 @@ dart run jaspr_next_cli tailwind  # 使用 tailwindcss CLI 编译 web/*.tw.css
 lib/
   app/                       # 路由根目录（对应 Next.js 的 src/app），config.appDir = 'lib/app'
     layout.dart              # LayoutModule（只返回 body 内容；Document 由框架构建）
-    page.dart                # PageModule
+    page.dart                # PageModule：load() 取数并返回页面组件
     error.dart               # ErrorModule
     not_found.dart           # NotFoundModule
     loading.dart             # LoadingModule（取最近的祖先加载文件）
     (group)/about/page.dart  # 路由分组，不影响 URL
-    blog/[slug]/page.dart    # 动态段
-    blog/loading.dart        # 最近的祖先 loading 生效
-    api/posts/[id]/route.dart # API 路由
-    files/[...path]/route.dart # 捕获所有段的 API 路由
-  middleware.dart            # MiddlewareModule（与 app/ 同级，Next.js 风格 matcher/config）
-  actions/todos.dart         # 顶层 ServerAction 变量，带 @serverAction 注解
-  features/                  # 可选：业务变大后按功能纵切（示例骨架很小，页面保持精简）
     blog/
-      blog_loader.dart       # 页面加载：params/query -> service -> ViewModel、meta、Redirect/NotFound
-      blog_view.dart         # 纯展示组件，只通过 props/ViewModel 接收数据
-      blog_models.dart       # 该 feature 的 ViewModel（可选）
-  services/                  # 数据访问/领域操作（脚手架中 post_repo.dart、todo_repo.dart）
+      layout.dart            # 布局 load()/render() 内联
+      loading.dart           # 最近的祖先 loading 生效
+      page.dart              # load() -> getPosts() -> PostList(posts: posts)
+      [slug]/page.dart       # PrerenderConfig + load() -> BlogPostPage
+      [slug]/not_found.dart
+    todos/
+      page.dart              # load() -> getTodos() -> TodosPage(todos: todos)
+      actions.dart           # 与该路由段就近放置的 ServerAction
+    api/posts/route.dart     # ApiRouteModule
+    api/posts/[id]/route.dart
+  components/                # 跨路由共享 UI（post_list.dart）
+  data/                      # DAL：数据库查询/写入函数（posts.dart、todos.dart）
+  db.dart                    # Orm 配置、ormSession() 与数据库 CLI 入口
+  middleware.dart            # MiddlewareModule（与 app/ 同级，Next.js 风格 matcher/config）
   models/                    # jaspr_next_orm 实体及生成的 .g.dart
-  shared/                    # 跨 feature 的通用 UI/工具（脚手架中 shared/components/）
-  db.dart                    # ORM 配置与数据库 CLI 入口
-  providers.dart
+  orm/                       # 生成的迁移
 web/                         # 静态资源，映射到 /
 bin/server.dart              # 服务器入口（jaspr_next 后端适配器）
 jaspr_next.config.dart       # JasprNextConfig 定义
@@ -158,21 +159,29 @@ lib/.jaspr_next/             # route_paths.g.dart（路由位于 lib/ 下时，�
 
 ### 4.1 职责划分约定
 
-依赖方向：`app` → `features` → `services` → `models`；`shared` 可被任意层引用，预览/示例数据只能通过 loader 或专用预览模块进入页面。
+按 Next.js App Router 的方式，路由段自己负责取数和 UI，不再有全局的
+`features/`、`services/`、`shared/` 分层。
 
-- `lib/app/**/page.dart`：**只做路由接线**。解析 URL/query 后调用 feature 的 `loadXxxPage` 或返回组件；页面变大后不要把查询、数据映射、筛选和预览回退都堆在路由文件里（可以缩成 `PageModule(load: loadXxxPage)`）。
-- `lib/app/**/route.dart`：API 的 HTTP 适配层，只解析参数、调用 service、序列化响应；请求辅助函数放在路由树内的私有文件（如 `lib/app/api/_helpers.dart`）。
-- `lib/features/<feature>/`：按业务功能纵切：
-  - `*_loader.dart`：读取 `ctx.params/query`、调用 service、把数据库行映射为 ViewModel、数据库不可用时回退 preview、设置 `ctx.meta`、处理 `Redirect`/`NotFound`；
-  - `*_view.dart`：纯展示组件，数据只从构造参数传入，不直接调用 service、不直接 import 预览数据；
-  - `*_models.dart`：该页面/功能的 ViewModel；
-  - 预览渲染组件（如聊天答案的预览块）放在 feature 的 `preview/` 子目录，与生产视图区分。
-- `lib/services/`：数据访问与领域操作，一个聚合/上下文一个文件；管理端按 dashboard/catalog/worker/model/user/audit 等上下文继续拆分，公共校验/审计写入提取到 support 文件。
-- `lib/preview/`（可选）：静态预览/演示数据，只有 loader 或 `preview/` 渲染器可以引用；不要放进 `shared/` 或被 `*_view.dart` 直接 import。
-- `lib/models/`：ORM 实体与生成的 `.g.dart`；`models.dart` 只做 barrel 导出，不要放业务逻辑。
-- `lib/shared/`：跨 feature 通用配置、格式化、i18n、图标和组件；不承载某个 feature 的业务数据或 mock。
+- `lib/app/**/page.dart` 是该路由的 server component：在 `PageModule(load: ...)`
+  中读取 `ctx.params` / `ctx.query`、调用 `lib/data/`、设置 `ctx.meta`，返回由
+  数据构造的组件。小组件直接写在 `page.dart` 里；只属于该路由段的组件放在
+  `app/<segment>/_components/`（`_` 开头的目录不会成为路由）。
+- `layout.dart`、`loading.dart`、`error.dart`、`not_found.dart`、`route.dart`
+  保持 Next.js 特殊文件的职责；布局的 `load()` / `render()` 同样内联。
+- Server Actions 就近放在使用它的路由段（`app/todos/actions.dart`）；跨路由
+  共享的 action 放在 `lib/actions/<name>.dart`。scanner 会注册 `lib/` 下所有
+  顶层 `@serverAction` 变量。
+- `lib/data/` 负责数据库访问（`getPosts`、`getPostBySlug`、`createPost` 等）。
+  页面、布局、route handler 和 action 直接调用这些函数；route handler 只解析
+  HTTP 输入并序列化响应。
+- `lib/components/` 放多个路由共享的 UI。组件通过构造参数接收数据并向子组件
+  传 props；请求级 provider 保留给 locale/cookie 等请求上下文，不用来中转
+  数据库行。
+- `lib/models/` 放 ORM 实体与生成文件；`lib/db.dart` 放 `Orm` 配置、
+  `ormSession()` 和数据库 CLI 入口。
 
-`jaspr_next create` 直接复制 `examples/blog` 作为脚手架，并继承其 README；示例应用保持精简，实际项目变大时按上述边界拆分即可。
+`jaspr_next create` 直接复制 `examples/blog` 作为脚手架，并继承其 README；
+示例应用保持精简，页面变大时优先按路由段拆分，而不是引入全局 loader/view 层。
 
 每个特殊文件导出一个固定名称的顶层变量：
 
@@ -183,7 +192,7 @@ lib/.jaspr_next/             # route_paths.g.dart（路由位于 lib/ 下时，�
 - `not_found.dart` → `final notFound = NotFoundModule(...)`
 - `middleware.dart` → `final middleware = MiddlewareModule(...)`
 - `route.dart` → `final route = ApiRouteModule(...)`
-- `lib/actions/*.dart` → `@serverAction final xxx = ServerAction(...)`
+- `app/**/actions.dart` 或 `lib/actions/*.dart` → `@serverAction final xxx = ServerAction(...)`
 
 ---
 
@@ -215,7 +224,8 @@ final config = JasprNextConfig(
   trailingSlash: false,
   debug: false,
   enableClientRuntime: true, // 注入 /_nj/client.js，启用软导航
-  services: (ctx) => {PostRepo: repo, TodoRepo: todoRepo},
+  // 可选：请求级服务映射，通过 ctx.get<T>() 获取；Next.js 风格的示例直接调用 lib/data/。
+  services: (ctx) => {AppConfig: appConfig},
   riverpodOverrides: (ctx) => [/* 额外的 Provider Override */],
   errorMapper: (error) => /* 自定义错误到 HttpException 的映射，返回 null 走默认 500 */,
   redirects: [RedirectRule(from: '/old/:id', to: '/blog/:id', permanent: true)],
@@ -280,11 +290,11 @@ final page = PageModule(
   cache: const RouteCache(tags: {'posts'}), // 可选：路由级缓存
   prerender: const PrerenderConfig(),       // 可选：静态生成/ISR，见第 11 节
   load: (ctx) async {
-    final post = await ctx.get<PostRepo>().bySlug(ctx.params['slug']!);
+    final post = await getPostBySlug(ctx.params['slug']!);
     if (post == null) throw NotFound();
     ctx.meta.title = post.title;
     ctx.meta.description = post.summary;
-    return ArticleView(post: post);
+    return BlogPostPage(post: post);
   },
 );
 ```
@@ -298,7 +308,7 @@ final page = PageModule(
 ```dart
 // lib/app/layout.dart
 final layout = LayoutModule(
-  load: (ctx) => ctx.get<PostRepo>().latest().length,
+  load: (ctx) async => (await getPosts()).length,
   render: (ctx, child, data) => section([
     h2([Component.text('Blog ($data posts)')]),
     child,
@@ -385,7 +395,7 @@ final notFound = NotFoundModule((ctx) => div([Component.text('Not Found')]));
 // lib/app/api/posts/[id]/route.dart
 final route = ApiRouteModule(
   get: (req) async => ApiResponse.json(
-    (await req.get<PostRepo>().byId(req.params['id']!))?.toJson(),
+    (await getPostById(req.params['id']!))?.toJson(),
   ),
   patch: (req) async {
     final body = await req.json();
@@ -411,14 +421,15 @@ final route = ApiRouteModule(
 
 ## 9. Server Actions 与渐进增强
 
-在 `lib/actions/` 顶层文件中声明带 `@serverAction` 注解的 `ServerAction` 变量：
+Server Actions 就近放在使用它的路由段（如 `lib/app/todos/actions.dart`），或放在
+`lib/actions/` 供多个路由共享。顶层 `@serverAction` 变量都会被 scanner 注册：
 
 ```dart
-// lib/actions/todos.dart
+// lib/app/todos/actions.dart
 @serverAction
 final createTodo = ServerAction('createTodo', (ctx, args) async {
   final title = args.requireString('title');
-  final todo = ctx.get<TodoRepo>().add(title, args.boolean('done'));
+  final todo = await addTodo(title, args.boolean('done'));
   revalidateTag('todos');
   return todo.toJson();
 });
@@ -636,24 +647,23 @@ abstract final class RoutePaths {
 
 ## 14. Riverpod
 
-`jaspr_next` 依赖 `jaspr_riverpod: ^0.5.0-beta-1` 并从 `package:jaspr_next/server.dart` 重导出。每次页面渲染（完整文档和软导航片段）都包裹在请求级 `ProviderScope` 中，并将 `requestContextProvider` 覆盖为当前 `RequestContext`：
+`jaspr_next` 依赖 `jaspr_riverpod: ^0.5.0-beta-1` 并从 `package:jaspr_next/server.dart` 重导出。每次页面渲染（完整文档和软导航片段）都包裹在请求级 `ProviderScope` 中，并将 `requestContextProvider` 覆盖为当前 `RequestContext`。
+
+示例应用采用 Next.js Server Component 风格：页面在 `load()` 中取数并通过 props 传给组件。需要请求级状态时仍可使用 provider：
 
 ```dart
 // lib/providers.dart
-final postsProvider = Provider<List<Post>>((ref) {
-  final ctx = ref.watch(requestContextProvider); // 当前请求：services、params、cookies
-  return ctx.get<PostRepo>().latest();
-});
+final postsProvider = FutureProvider<List<Post>>((ref) => getPosts());
 ```
 
 ```dart
-// lib/shared/components/post_list.dart
+// lib/components/post_list.dart
 class PostList extends StatelessComponent {
   const PostList({super.key});
 
   @override
   Component build(BuildContext context) {
-    final posts = context.watch(postsProvider);
+    final posts = context.watch(postsProvider).value ?? const <Post>[];
     return ul([for (final post in posts) li([Component.text(post.title)])]);
   }
 }
@@ -668,11 +678,11 @@ class PostList extends StatelessComponent {
 
 ## 15. Tailwind
 
-模板默认集成 `jaspr_riverpod: ^0.5.0-beta-1`，Tailwind 直接通过独立的 `tailwindcss` CLI 编译（不依赖 `jaspr_tailwind` builder）：
+脚手架默认使用 Tailwind，通过独立的 `tailwindcss` CLI 编译（不依赖 `jaspr_tailwind` builder）：
 
 ```yaml
 dependencies:
-  jaspr_riverpod: ^0.5.0-beta-1
+  jaspr: ^0.24.0-beta.3
 dev_dependencies:
   build_runner: ^2.15.1
 ```
@@ -680,7 +690,7 @@ dev_dependencies:
 配置步骤：
 
 1. `web/styles.tw.css` 写入 `@import "tailwindcss";`
-2. `tailwind.config.js` 配置 `content: ['./{app,lib,web}/**/*.dart']`（因为路由位于 `lib/`，必须包含）
+2. `tailwind.config.js` 配置 `content: ['./{lib,web}/**/*.dart']`（路由位于 `lib/`，必须包含）
 3. 在根布局的 `Document.head` 中链接 `/styles.css`
 4. 在 PATH 中安装独立的 `tailwindcss` CLI
 
@@ -783,8 +793,8 @@ void main() {
 ```bash
 (cd packages/jaspr_next_middleware && dart test) # 8 tests: NextURL、headers、cookies、matchers、NextResponse
 (cd packages/jaspr_next && dart test)            # 66 tests: 单元、中间件、行为与属性测试
-(cd packages/jaspr_next_cli && dart test)        # 11 tests: scanner、codegen、create
-(cd examples/blog && dart test)                  # 41 个端到端测试（需要 PostgreSQL）
+(cd packages/jaspr_next_cli && dart test)        # 14 tests: scanner、codegen、create
+(cd examples/blog && dart test)                  # 44 个端到端测试（需要 PostgreSQL）
 (cd examples/blog && dart run benchmark/benchmark.dart) # 进程内 API / prerender / SSR 基准
 ```
 

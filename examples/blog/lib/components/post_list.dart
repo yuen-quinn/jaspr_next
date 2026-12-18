@@ -1,13 +1,14 @@
-import 'package:blog_example/providers.dart';
+import 'package:blog_example/models/post.dart';
 import 'package:jaspr_next/server.dart';
 
-/// Riverpod-powered post list: reads [postsProvider] with `context.watch`.
+/// Shared post list used by the home and blog index pages.
 class PostList extends StatelessComponent {
-  const PostList({super.key});
+  const PostList({super.key, required this.posts});
+
+  final List<Post> posts;
 
   @override
   Component build(BuildContext context) {
-    final posts = context.watch(postsProvider);
     return ul(classes: 'mt-6 space-y-3', [
       for (final post in posts)
         li(

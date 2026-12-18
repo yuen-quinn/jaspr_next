@@ -1,9 +1,9 @@
-import 'package:blog_example/services/post_repo.dart';
+import 'package:blog_example/data/posts.dart';
 import 'package:jaspr_next/server.dart';
 
 final route = ApiRouteModule(
   get: (req) async {
-    final posts = await req.get<PostRepo>().latest();
+    final posts = await getPosts();
     return ApiResponse.json({
       'posts': [for (final post in posts) post.toJson()],
     });
@@ -14,12 +14,11 @@ final route = ApiRouteModule(
     if (title is! String || title.trim().isEmpty) {
       throw const BadRequest('title is required');
     }
-    final repo = req.get<PostRepo>();
     final slug = title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
-    if (await repo.bySlug(slug) != null) {
+    if (await getPostBySlug(slug) != null) {
       return ApiResponse.json({'error': 'post already exists'}, status: 409);
     }
-    final post = await repo.create(slug: slug, title: title);
+    final post = await createPost(slug: slug, title: title);
     revalidateTag('posts');
     return ApiResponse.json(post.toJson(), status: 201);
   },

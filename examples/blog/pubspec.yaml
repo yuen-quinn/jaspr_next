@@ -13,7 +13,6 @@ dependencies:
   jaspr_next_orm:
     path: ../../packages/jaspr_next_orm
   jaspr: ^0.24.0-beta.3
-  jaspr_riverpod: ^0.5.0-beta-1
   http: ^1.2.0
 
 dev_dependencies:

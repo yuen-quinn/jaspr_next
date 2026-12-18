@@ -1,7 +1,12 @@
-import 'package:blog_example/features/blog/blog_layout.dart';
+import 'package:blog_example/data/posts.dart';
 import 'package:jaspr_next/server.dart';
 
 final layout = LayoutModule(
-  load: loadBlogLayout,
-  render: renderBlogLayout,
+  load: (ctx) async => (await getPosts()).length,
+  render: (ctx, child, data) => section(classes: 'blog', [
+    h2([
+      Component.text(ctx.t('blog.postsCount', {'count': data})),
+    ]),
+    child,
+  ]),
 );

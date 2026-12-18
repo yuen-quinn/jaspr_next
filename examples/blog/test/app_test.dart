@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:blog_example/.jaspr_next/route_paths.g.dart';
-import 'package:blog_example/actions/todos.dart' as actions;
+import 'package:blog_example/app/todos/actions.dart' as actions;
+import 'package:blog_example/data/posts.dart';
+import 'package:blog_example/data/todos.dart';
 import 'package:blog_example/db.dart';
-import 'package:blog_example/services/post_repo.dart';
-import 'package:blog_example/services/todo_repo.dart';
 import 'package:jaspr_next/server.dart';
 import 'package:jaspr_next_orm/jaspr_next.dart';
 import 'package:jaspr_next_test/jaspr_next_test.dart';
@@ -15,17 +15,10 @@ import '../.jaspr_next/routes.g.dart';
 import '../jaspr_next.config.dart';
 
 void main() {
-  late PostRepo posts;
-  late TodoRepo todos;
   late TestApp app;
 
-  JasprNextConfig configured({
-    PostRepo? posts,
-    TodoRepo? todos,
-    String prerenderDir = 'static',
-  }) => orm.configure(
-    buildConfig(posts: posts, todos: todos, prerenderDir: prerenderDir),
-  );
+  JasprNextConfig configured({String prerenderDir = 'static'}) =>
+      orm.configure(buildConfig(prerenderDir: prerenderDir));
 
   setUpAll(() async {
     await orm.open();
@@ -40,23 +33,23 @@ void main() {
 
   setUp(() async {
     resetCacheStore();
-    await orm.driver.execute('TRUNCATE TABLE "public"."posts", "public"."todos"');
-    posts = const PostRepo.seeded();
-    todos = const TodoRepo();
-    await posts.create(
+    await orm.driver.execute(
+      'TRUNCATE TABLE "public"."posts", "public"."todos"',
+    );
+    await createPost(
       slug: 'hello',
       title: 'Hello jaspr_next',
       summary: 'A tiny Next.js-style framework for Jaspr.',
       body: 'Routes are files. Pages are Jaspr components. Data loads on the server.',
     );
-    await posts.create(
+    await createPost(
       slug: 'actions',
       title: 'Server actions',
       summary: 'Progressive forms that work without JavaScript.',
       body: 'POST an HTML form to the action endpoint and get a 303 back.',
     );
     app = testApp(
-      config: configured(posts: posts, todos: todos),
+      config: configured(),
       manifest: buildManifest(),
       wrap: orm.wrap,
     );
@@ -225,7 +218,7 @@ void main() {
         (response.json() as Map<String, dynamic>)['title'],
         'Updated hello',
       );
-      expect((await posts.bySlug('hello'))!.title, 'Updated hello');
+      expect((await getPostBySlug('hello'))!.title, 'Updated hello');
     });
   });
 
@@ -346,20 +339,14 @@ void main() {
       expect(html, isNot(contains('Built with jaspr_next')));
     });
 
-    test(
-      'navigation requests to cached pages return fragments instead of cached documents',
-      () async {
-        await app.get('/');
-        final response = await navGet('/', [
-          'layout:',
-          'page:(marketing)/about',
-        ]);
-        expect(response.statusCode, 200);
-        final data = response.json() as Map<String, dynamic>;
-        expect(data['replace'], 'page:(marketing)/about');
-        expect(data['html'], contains('Hello jaspr_next'));
-      },
-    );
+    test('navigation requests to cached pages return fragments instead of cached documents', () async {
+      await app.get('/');
+      final response = await navGet('/', ['layout:', 'page:(marketing)/about']);
+      expect(response.statusCode, 200);
+      final data = response.json() as Map<String, dynamic>;
+      expect(data['replace'], 'page:(marketing)/about');
+      expect(data['html'], contains('Hello jaspr_next'));
+    });
 
     test('not-found pages fall back to a full HTML response', () async {
       final response = await navGet('/blog/missing', [
@@ -378,7 +365,7 @@ void main() {
       final dir = Directory.systemTemp.createTempSync('nj_prerender_');
       addTearDown(() => dir.deleteSync(recursive: true));
       final count = await prerenderApp(
-        config: configured(posts: PostRepo.seeded(), prerenderDir: dir.path),
+        config: configured(prerenderDir: dir.path),
         manifest: buildManifest(),
         outputDir: dir.path,
         wrap: orm.wrap,
@@ -393,9 +380,9 @@ void main() {
         File('${dir.path}/about.html').readAsStringSync(),
         contains('route group'),
       );
-      final manifest =
-          jsonDecode(File('${dir.path}/_manifest.json').readAsStringSync())
-              as Map<String, dynamic>;
+      final manifest = jsonDecode(
+        File('${dir.path}/_manifest.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
       final entries = manifest['entries'] as List;
       expect(entries.length, 6);
       expect(entries.map((e) => (e as Map)['path']).toSet(), {
@@ -439,10 +426,7 @@ void main() {
         );
         await expectLater(
           prerenderApp(
-            config: configured(
-              posts: PostRepo.seeded(),
-              prerenderDir: dir.path,
-            ),
+            config: configured(prerenderDir: dir.path),
             manifest: broken,
             outputDir: dir.path,
             wrap: orm.wrap,
@@ -458,17 +442,18 @@ void main() {
       () async {
         final dir = Directory.systemTemp.createTempSync('nj_prerender_');
         addTearDown(() => dir.deleteSync(recursive: true));
-        final config = configured(
-          posts: PostRepo.seeded(),
-          prerenderDir: dir.path,
-        );
+        final config = configured(prerenderDir: dir.path);
         await prerenderApp(
           config: config,
           manifest: buildManifest(),
           outputDir: dir.path,
           wrap: orm.wrap,
         );
-        final app = testApp(config: config, manifest: buildManifest(), wrap: orm.wrap);
+        final app = testApp(
+          config: config,
+          manifest: buildManifest(),
+          wrap: orm.wrap,
+        );
 
         final response = await app.get(
           '/blog/actions',
@@ -490,15 +475,18 @@ void main() {
     test('revalidatePath invalidates prerendered pages on demand', () async {
       final dir = Directory.systemTemp.createTempSync('nj_prerender_');
       addTearDown(() => dir.deleteSync(recursive: true));
-      final posts = PostRepo.seeded();
-      final config = configured(posts: posts, prerenderDir: dir.path);
+      final config = configured(prerenderDir: dir.path);
       await prerenderApp(
         config: config,
         manifest: buildManifest(),
         outputDir: dir.path,
         wrap: orm.wrap,
       );
-      final app = testApp(config: config, manifest: buildManifest(), wrap: orm.wrap);
+      final app = testApp(
+        config: config,
+        manifest: buildManifest(),
+        wrap: orm.wrap,
+      );
 
       await _updateTitleDirect('hello', 'Updated on demand');
       final before = await app.get('/blog/hello');
@@ -528,15 +516,18 @@ void main() {
     test('revalidateTag invalidates tagged prerendered pages', () async {
       final dir = Directory.systemTemp.createTempSync('nj_prerender_');
       addTearDown(() => dir.deleteSync(recursive: true));
-      final posts = PostRepo.seeded();
-      final config = configured(posts: posts, prerenderDir: dir.path);
+      final config = configured(prerenderDir: dir.path);
       await prerenderApp(
         config: config,
         manifest: buildManifest(),
         outputDir: dir.path,
         wrap: orm.wrap,
       );
-      final app = testApp(config: config, manifest: buildManifest(), wrap: orm.wrap);
+      final app = testApp(
+        config: config,
+        manifest: buildManifest(),
+        wrap: orm.wrap,
+      );
 
       await _updateTitleDirect('hello', 'Updated via tag');
       final before = await app.get('/blog/hello');
@@ -584,10 +575,7 @@ void main() {
           return null;
         }),
       );
-      final config = configured(
-        posts: PostRepo.seeded(),
-        prerenderDir: dir.path,
-      );
+      final config = configured(prerenderDir: dir.path);
       await prerenderApp(
         config: config,
         manifest: mwManifest,
@@ -620,8 +608,7 @@ void main() {
       () async {
         final dir = Directory.systemTemp.createTempSync('nj_prerender_');
         addTearDown(() => dir.deleteSync(recursive: true));
-        final posts = PostRepo.seeded();
-        final config = configured(posts: posts, prerenderDir: dir.path);
+        final config = configured(prerenderDir: dir.path);
         await prerenderApp(
           config: config,
           manifest: buildManifest(),
@@ -629,7 +616,11 @@ void main() {
           wrap: orm.wrap,
         );
 
-        final app = testApp(config: config, manifest: buildManifest(), wrap: orm.wrap);
+        final app = testApp(
+          config: config,
+          manifest: buildManifest(),
+          wrap: orm.wrap,
+        );
         await _updateTitleDirect('hello', 'Updated after build');
 
         final about = await app.get('/about');
@@ -656,7 +647,11 @@ void main() {
         }
         manifestFile.writeAsStringSync(jsonEncode(data));
 
-        final app2 = testApp(config: config, manifest: buildManifest(), wrap: orm.wrap);
+        final app2 = testApp(
+          config: config,
+          manifest: buildManifest(),
+          wrap: orm.wrap,
+        );
         final stale = await app2.get('/blog/hello');
         expect(stale.statusCode, 200);
         expect(stale.header('x-jasprnext-prerender'), 'STALE');
@@ -693,9 +688,9 @@ void main() {
         );
         expect(response.statusCode, 303);
         expect(response.header('location'), '/todos');
-        expect(await todos.all(), hasLength(1));
-        expect((await todos.all()).single.title, 'Write tests');
-        expect((await todos.all()).single.done, isTrue);
+        expect(await getTodos(), hasLength(1));
+        expect((await getTodos()).single.title, 'Write tests');
+        expect((await getTodos()).single.done, isTrue);
 
         final page = await app.get('/todos');
         expect(page.bodyText, contains('Write tests'));
@@ -712,7 +707,7 @@ void main() {
       final data = response.json() as Map<String, dynamic>;
       expect(data['ok'], true);
       expect((data['result'] as Map<String, dynamic>)['title'], 'JSON todo');
-      expect((await todos.all()).single.done, isTrue);
+      expect((await getTodos()).single.done, isTrue);
     });
 
     test(
@@ -735,8 +730,8 @@ void main() {
           (data['result'] as Map<String, dynamic>)['title'],
           'Header form',
         );
-        expect((await todos.all()).single.title, 'Header form');
-        expect((await todos.all()).single.done, isFalse);
+        expect((await getTodos()).single.title, 'Header form');
+        expect((await getTodos()).single.done, isFalse);
       },
     );
 
@@ -790,18 +785,21 @@ void main() {
       expect(zh.cookies['NJ_LOCALE'], 'zh');
     });
 
-    test('redirects default locale prefix and detects Accept-Language', () async {
-      final prefixed = await app.get('/en/about');
-      expect(prefixed.statusCode, 308);
-      expect(prefixed.header('location'), '/about');
+    test(
+      'redirects default locale prefix and detects Accept-Language',
+      () async {
+        final prefixed = await app.get('/en/about');
+        expect(prefixed.statusCode, 308);
+        expect(prefixed.header('location'), '/about');
 
-      final detected = await app.get(
-        '/about',
-        headers: {'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8'},
-      );
-      expect(detected.statusCode, 308);
-      expect(detected.header('location'), '/zh/about');
-    });
+        final detected = await app.get(
+          '/about',
+          headers: {'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8'},
+        );
+        expect(detected.statusCode, 308);
+        expect(detected.header('location'), '/zh/about');
+      },
+    );
 
     test('localized soft navigation returns a fragment with lang', () async {
       final response = await app.get(
@@ -822,10 +820,11 @@ void main() {
   });
 }
 
-Future<void> _updateTitleDirect(String slug, String title) => orm.driver.execute(
-  'UPDATE "public"."posts" SET "title" = \$1 WHERE "slug" = \$2',
-  [title, slug],
-);
+Future<void> _updateTitleDirect(String slug, String title) =>
+    orm.driver.execute(
+      'UPDATE "public"."posts" SET "title" = \$1 WHERE "slug" = \$2',
+      [title, slug],
+    );
 
 Future<Component> _emptyPage(PageContext ctx) async =>
     div([Component.text('empty')]);

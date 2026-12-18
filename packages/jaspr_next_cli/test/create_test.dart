@@ -63,32 +63,19 @@ void main() {
           'lib/app/blog/[slug]/not_found.dart',
           'lib/app/boom/page.dart',
           'lib/app/todos/page.dart',
+          'lib/app/todos/actions.dart',
           'lib/app/api/posts/route.dart',
           'lib/app/api/posts/[id]/route.dart',
+          'lib/components/post_list.dart',
+          'lib/data/posts.dart',
+          'lib/data/todos.dart',
           'lib/db.dart',
-          'lib/services/orm_session.dart',
-          'lib/services/post_repo.dart',
-          'lib/services/todo_repo.dart',
-          'lib/actions/todos.dart',
-          'lib/features/home/home_loader.dart',
-          'lib/features/home/home_view.dart',
-          'lib/features/about/about_loader.dart',
-          'lib/features/about/about_view.dart',
-          'lib/features/blog/blog_layout.dart',
-          'lib/features/blog/blog_loader.dart',
-          'lib/features/blog/blog_post_loader.dart',
-          'lib/features/blog/blog_post_view.dart',
-          'lib/features/todos/todos_loader.dart',
-          'lib/features/todos/todos_view.dart',
-          'lib/features/boom/boom_loader.dart',
-          'lib/shared/components/post_list.dart',
           'lib/models/post.dart',
           'lib/models/post.g.dart',
           'lib/models/todo.dart',
           'lib/models/todo.g.dart',
           'lib/orm/migrations.g.dart',
           'lib/orm/migrations/migration_1797506492292.dart',
-          'lib/providers.dart',
           'i18n/en.json',
           'i18n/zh.json',
           'web/favicon.ico',
@@ -116,7 +103,7 @@ void main() {
         final pubspec = File(p.join(target, 'pubspec.yaml')).readAsStringSync();
         expect(pubspec, contains('name: my_app'));
         expect(pubspec, contains('jaspr: ^0.24.0-beta.3'));
-        expect(pubspec, contains('jaspr_riverpod: ^0.5.0-beta-1'));
+        expect(pubspec, isNot(contains('jaspr_riverpod')));
         expect(pubspec, contains('jaspr_next_env'));
         expect(pubspec, contains('jaspr_next_orm'));
         expect(pubspec, contains('jaspr_next_orm_codegen'));
@@ -149,6 +136,11 @@ void main() {
           'lib/components/header.dart',
           'lib/components/counter.dart',
           'lib/constants/theme.dart',
+          'lib/features/home/home_loader.dart',
+          'lib/services/post_repo.dart',
+          'lib/shared/components/post_list.dart',
+          'lib/actions/todos.dart',
+          'lib/providers.dart',
         ]) {
           expect(
             File(p.join(target, removed)).existsSync(),
@@ -189,21 +181,29 @@ void main() {
         final home = File(
           p.join(target, 'lib', 'app', 'page.dart'),
         ).readAsStringSync();
-        expect(home, contains('package:my_app/features/home/home_loader.dart'));
-        expect(home, contains('load: loadHomePage'));
+        expect(home, contains('package:my_app/data/posts.dart'));
+        expect(home, contains('final posts = await getPosts();'));
+        expect(home, contains('return HomePage(posts: posts);'));
+        expect(home, contains('PostList(posts: posts)'));
 
-        final homeLoader = File(
-          p.join(target, 'lib', 'features', 'home', 'home_loader.dart'),
+        final postsData = File(
+          p.join(target, 'lib', 'data', 'posts.dart'),
         ).readAsStringSync();
-        expect(homeLoader, contains('package:my_app/services/post_repo.dart'));
-        expect(homeLoader, contains('ctx.locals[\'posts\']'));
-        expect(homeLoader, contains('PostRepo'));
+        expect(postsData, contains('Future<List<Post>> getPosts()'));
+        expect(postsData, contains('Future<Post?> getPostBySlug(String slug)'));
 
-        final homeView = File(
-          p.join(target, 'lib', 'features', 'home', 'home_view.dart'),
+        final todosActions = File(
+          p.join(target, 'lib', 'app', 'todos', 'actions.dart'),
         ).readAsStringSync();
-        expect(homeView, contains('package:my_app/shared/components/post_list.dart'));
-        expect(homeView, contains('ctx.localizedPath(RoutePaths.todos)'));
+        expect(todosActions, contains('@serverAction'));
+        expect(todosActions, contains('ServerAction(\'createTodo\''));
+        expect(todosActions, contains('addTodo(title, done)'));
+
+        final postList = File(
+          p.join(target, 'lib', 'components', 'post_list.dart'),
+        ).readAsStringSync();
+        expect(postList, contains('required this.posts'));
+        expect(postList, isNot(contains('providers.dart')));
 
         final middleware = File(
           p.join(target, 'lib', 'middleware.dart'),
@@ -313,7 +313,10 @@ void main() {
       final result = await createProject(target: target, force: true);
       expect(result.packageName, 'existing');
       expect(File(p.join(target, 'notes.txt')).existsSync(), isTrue);
-      expect(File(p.join(target, 'lib', 'app', 'page.dart')).existsSync(), isTrue);
+      expect(
+        File(p.join(target, 'lib', 'app', 'page.dart')).existsSync(),
+        isTrue,
+      );
     });
 
     test('sanitizes invalid package names', () async {

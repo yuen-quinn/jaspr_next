@@ -28,9 +28,8 @@ dart run jaspr_next_cli dev
 Without `--framework-path` the scaffold uses GitHub git dependencies (`https://github.com/yuen-quinn/jaspr_next.git`, `ref: main`, `path: packages/...`) for the `jaspr_next*` packages. With `--framework-path` it uses local path dependencies for development and also generates `pubspec_overrides.docker.yaml`, which the Dockerfile applies so image builds fetch the same framework commit from the framework repository's git remote and checkout branch instead of the host-only paths. The generated project includes:
 
 - `lib/app/` route tree copied from `examples/blog` (`page.dart`, `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart`, blog/todos routes, `(marketing)/about/page.dart`) and API routes (`api/posts/route.dart`, `api/posts/[id]/route.dart`), plus `lib/middleware.dart` beside it (`NextRequest` / `NextResponse` + matcher)
-- `lib/db.dart` (`Orm` config via `env('DATABASE_URL')` from `jaspr_next_env` + cache tags, and the database CLI entry for `jaspr_next db ...`), `lib/models/post.dart`/`todo.dart` with pre-generated `.g.dart` files, `lib/services/post_repo.dart` / `todo_repo.dart` repositories, `lib/features/<feature>/{*_loader,*_view}.dart`, `lib/shared/components/`, `lib/actions/todos.dart`, and `.env.example` (copy to `.env`)
-- `lib/providers.dart` with a Riverpod provider reading `requestContextProvider`
-- `jaspr_next_orm` dependency, `jaspr_next_orm_codegen` + `build_runner` dev dependencies, `jaspr_riverpod: ^0.5.0-beta-1`
+- `lib/data/posts.dart` / `todos.dart` (DAL functions used by pages, layouts, route handlers and actions), `lib/db.dart` (`Orm` config via `env('DATABASE_URL')` from `jaspr_next_env` + cache tags, `ormSession()` and the database CLI entry for `jaspr_next db ...`), `lib/models/post.dart`/`todo.dart` with pre-generated `.g.dart` files, `lib/components/post_list.dart`, `lib/app/todos/actions.dart`, and `.env.example` (copy to `.env`)
+- `jaspr_next_orm` dependency, `jaspr_next_orm_codegen` + `build_runner` dev dependencies
 - the standard latest Jaspr project files: `analysis_options.yaml` (`package:lints`), `web/favicon.ico`, `web/images/logo.svg`, and `jaspr: mode: server / styles: standalone` in `pubspec.yaml` (latest `jaspr: ^0.24.0-beta.3`, `lints`)
 - `web/styles.tw.css`, `tailwind.config.js` scanning `lib/`, `web/`
 - `Dockerfile` and `.dockerignore` (multi-stage `dart:stable` -> `scratch` build producing `build/jaspr_next/server` and `db`)
@@ -53,7 +52,7 @@ dart pub get
 dart run jaspr_next_cli codegen   # scans lib/ and action files -> .jaspr_next/routes.g.dart
 dart run jaspr_next_cli db generate
 dart run jaspr_next_cli db migrate
-dart test                          # 41 tests (requires PostgreSQL)
+dart test                          # 44 tests (requires PostgreSQL)
 dart run jaspr_next_cli dev        # dev server on :8080
 dart run jaspr_next_cli build      # native executable + prerendered pages in build/jaspr_next/
 dart run jaspr_next_cli start      # run the built server
@@ -87,8 +86,8 @@ Future<void> main() async {
 (cd packages/jaspr_next_middleware && dart test) # 8 tests: NextURL, headers, cookies, matchers, NextResponse
 (cd packages/jaspr_next_env && dart test)  # 20 tests: dotenv parsing, expansion, file precedence, env() helpers
 (cd packages/jaspr_next && dart test)      # 66 tests: unit, middleware, behavior and property tests
-(cd packages/jaspr_next_cli && dart test) # 11 tests: scanner, codegen and create
-(cd examples/blog && dart test)           # 41 end-to-end tests (PostgreSQL required)
+(cd packages/jaspr_next_cli && dart test) # 14 tests: scanner, codegen and create
+(cd examples/blog && dart test)           # 44 end-to-end tests (PostgreSQL required)
 (cd examples/blog && dart run benchmark/benchmark.dart) # in-process API / prerender / SSR benchmark
 ```
 
@@ -102,48 +101,57 @@ a prerendered page HIT and a dynamic SSR page.
 lib/
   app/                         # route root (Next.js `src/app`), config.appDir = 'lib/app'
     layout.dart                # LayoutModule (body only; Document is built by the framework)
-    page.dart                  # PageModule
+    page.dart                  # PageModule: load() fetches data and returns the page component
     error.dart                 # ErrorModule
     not_found.dart             # NotFoundModule
     loading.dart               # LoadingModule (nearest ancestor applies)
     (group)/about/page.dart    # route groups don't affect the URL
-    blog/[slug]/page.dart      # dynamic segment
-    blog/loading.dart          # LoadingModule (nearest ancestor applies)
-    files/[...path]/route.dart # catch-all API route (ApiRouteModule)
-  middleware.dart              # MiddlewareModule (sibling of app/, Next.js-style matcher/config)
-  actions/todos.dart           # top-level ServerAction variables annotated with @serverAction
-  features/                    # optional, one folder per business feature as the app grows
     blog/
-      blog_loader.dart         # page load: params/query -> services -> view model, meta, redirects
-      blog_view.dart           # presentational component fed by props/view models
-      blog_models.dart         # feature view models (optional)
-  services/                    # data access/domain operations (post_repo.dart, todo_repo.dart)
+      layout.dart              # layout load()/render() inline
+      loading.dart             # LoadingModule (nearest ancestor applies)
+      page.dart                # load() -> getPosts() -> PostList(posts: posts)
+      [slug]/page.dart         # PrerenderConfig + load() -> BlogPostPage(post: post)
+      [slug]/not_found.dart
+    todos/
+      page.dart                # load() -> getTodos() -> TodosPage(todos: todos)
+      actions.dart             # colocated ServerAction variables for this segment
+    api/posts/route.dart       # ApiRouteModule (file-system route handler)
+    api/posts/[id]/route.dart
+  components/                  # shared UI (post_list.dart)
+  data/                        # DAL: database-backed query/mutation functions
+  db.dart                      # Orm config, ormSession() and the database CLI entry
+  middleware.dart              # MiddlewareModule (sibling of app/, Next.js-style matcher/config)
   models/                      # jaspr_next_orm entities + generated .g.dart
-  shared/                      # cross-feature UI and utilities (shared/components/post_list.dart)
-  db.dart
+  orm/                         # generated migrations
 web/                           # static assets served at /
 ```
 
-### Responsibility boundaries
+### Next.js-style boundaries
 
-Keep `lib/app/` as the routing/HTTP boundary: route files wire a URL to a
-feature loader or call a service, then return a component. As a feature grows,
-split it into `lib/features/<feature>/`:
+Route segments own their data loading and UI, as in the Next.js App Router:
 
-- `*_loader.dart` handles request parsing, data loading, meta, redirects and
-  fallback decisions; route files can be as small as
-  `PageModule(load: loadXxxPage)`.
-- `*_view.dart` is a presentational component that receives data through
-  constructor arguments; it should not query the database or import mock data.
-- `lib/services/` owns database/domain
-  operations; API routes call services and serialize responses.
-- Keep static preview/mock fixtures out of views and shared components. Put them
-  behind a loader or a dedicated preview module.
+- `lib/app/**/page.dart` is the route's server component. `PageModule(load: ...)`
+  reads `ctx.params` / `ctx.query`, calls `lib/data/`, sets `ctx.meta`, and
+  returns a component built from that data. Small page components stay in the
+  same file; route-private widgets can go in `app/<segment>/_components/`
+  (directories starting with `_` are not routes).
+- `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart` and `route.dart`
+  keep their Next.js special-file roles. Layout loading also stays inline.
+- Server Actions live next to the segment that uses them
+  (`app/todos/actions.dart`). Shared actions can live in `lib/actions/<name>.dart`.
+  The scanner registers every top-level `@serverAction` variable under `lib/`.
+- `lib/data/` owns database access (`getPosts`, `getPostBySlug`, `createPost`,
+  ...). Pages, layouts, route handlers and actions call those functions; route
+  handlers only parse HTTP input and serialize responses.
+- `lib/components/` holds UI shared by multiple routes. Components receive data
+  through constructor arguments and pass it down as props; request-scoped
+  providers stay available for locale/cookies, not for stashing database rows.
+- `lib/models/` contains the ORM entities and generated files. There is no
+  global `features/`, `services/` or `shared/` layer.
 
-The scaffold (`examples/blog`) is intentionally small, so its routes stay
-compact; the generated README explains where to split once a page gains real
-logic. `jaspr_next create` copies `examples/blog`, so update the example and its
-README to update the scaffold defaults.
+The scaffold (`examples/blog`) is intentionally small. `jaspr_next create`
+copies `examples/blog`, so update the example and its README to update the
+scaffold defaults.
 
 Every special file exports a top-level variable with a fixed name:
 
@@ -152,19 +160,19 @@ Every special file exports a top-level variable with a fixed name:
 final page = PageModule(
   cache: const RouteCache(tags: {'posts'}), // optional route-level cache
   load: (ctx) async {
-    final post = await ctx.get<PostRepo>().bySlug(ctx.params['slug']!);
+    final post = await getPostBySlug(ctx.params['slug']!);
     if (post == null) throw NotFound();
     ctx.meta.title = post.title;
     ctx.meta.description = post.summary;
-    return ArticleView(post: post);
+    return BlogPostPage(post: post);
   },
 );
 ```
 
 ```dart
-// lib/app/layout.dart — load() runs concurrently with the page and other layouts
+// lib/app/blog/layout.dart — load() runs concurrently with the page
 final layout = LayoutModule(
-  load: (ctx) => ctx.get<PostRepo>().latest().length,
+  load: (ctx) async => (await getPosts()).length,
   render: (ctx, child, data) => section([
     h2([Component.text('Blog ($data posts)')]),
     child,
@@ -175,7 +183,9 @@ final layout = LayoutModule(
 ```dart
 // lib/app/api/posts/[id]/route.dart
 final route = ApiRouteModule(
-  get: (req) async => ApiResponse.json((await req.get<PostRepo>().byId(req.params['id']!))?.toJson()),
+  get: (req) async => ApiResponse.json(
+    (await getPostById(req.params['id']!))?.toJson(),
+  ),
   patch: (req) async { ... },
 );
 ```
@@ -188,11 +198,11 @@ final loading = LoadingModule(() => div(classes: 'loading', [
 ```
 
 ```dart
-// lib/actions/todos.dart
+// lib/app/todos/actions.dart
 @serverAction
 final createTodo = ServerAction('createTodo', (ctx, args) async {
   final title = args.requireString('title');
-  final todo = ctx.get<TodoRepo>().add(title, args.boolean('done'));
+  final todo = await addTodo(title, args.boolean('done'));
   revalidateTag('todos');
   return todo.toJson();
 });
@@ -230,7 +240,9 @@ final config = JasprNextConfig(
   prerenderDir: 'static', // prerendered pages + _manifest.json
   debug: false,
   enableClientRuntime: true, // injects /_nj/client.js for soft navigation
-  services: (ctx) => {PostRepo: repo, TodoRepo: todoRepo},
+  // Optional request-scoped services for ctx.get<T>(); the Next.js-style
+  // example calls lib/data/ directly instead.
+  services: (ctx) => {AppConfig: appConfig},
   riverpodOverrides: (ctx) => [/* extra Provider overrides */],
   redirects: [RedirectRule(from: '/old/:id', to: '/blog/:id', permanent: true)],
   rewrites: [RewriteRule(from: '/docs/:path*', to: '/blog/:path*')],
@@ -406,24 +418,23 @@ abstract final class RoutePaths {
 
 Dynamic parameters are URL-encoded; catch-all parameters keep their slashes (`a/b` → `/files/a/b`). Duplicate helper names are reported as codegen errors. The file is dependency-free, so page/layout files can import it without creating a cycle with the route manifest.
 
-## Riverpod (default)
+## Riverpod (available by default)
 
-`jaspr_next` depends on `jaspr_riverpod: ^0.5.0-beta-1` and re-exports it from `package:jaspr_next/server.dart`. Every page render (full document and soft-navigation fragments) is wrapped in a request-scoped `ProviderScope`, with `requestContextProvider` overridden to the current `RequestContext`:
+`jaspr_next` depends on `jaspr_riverpod: ^0.5.0-beta-1` and re-exports it from `package:jaspr_next/server.dart`. Every page render (full document and soft-navigation fragments) is wrapped in a request-scoped `ProviderScope`, with `requestContextProvider` overridden to the current `RequestContext`.
+
+The example passes rows from `load()` into page components as props (Next.js Server Component style). Providers remain available when a page needs request-scoped state:
 
 ```dart
 // lib/providers.dart
-final postsProvider = Provider<List<Post>>((ref) {
-  final ctx = ref.watch(requestContextProvider); // current request: services, params, cookies
-  return ctx.get<PostRepo>().latest();
-});
+final postsProvider = FutureProvider<List<Post>>((ref) => getPosts());
 
-// lib/shared/components/post_list.dart
+// lib/components/post_list.dart
 class PostList extends StatelessComponent {
   const PostList({super.key});
 
   @override
   Component build(BuildContext context) {
-    final posts = context.watch(postsProvider);
+    final posts = context.watch(postsProvider).value ?? const <Post>[];
     return ul([for (final post in posts) li([Component.text(post.title)])]);
   }
 }
@@ -516,11 +527,11 @@ final page = PageModule(
 
 ## Tailwind (default)
 
-The example app depends on `jaspr_riverpod: ^0.5.0-beta-1`; Tailwind is compiled directly with the standalone `tailwindcss` CLI (no `jaspr_tailwind` builder):
+The framework depends on `jaspr_riverpod`; an app only needs it as a direct dependency when it defines its own providers. Tailwind is compiled directly with the standalone `tailwindcss` CLI (no `jaspr_tailwind` builder):
 
 ```yaml
 dependencies:
-  jaspr_riverpod: ^0.5.0-beta-1
+  jaspr: ^0.24.0-beta.3
 dev_dependencies:
   build_runner: ^2.15.1
 ```

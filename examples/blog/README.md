@@ -1,6 +1,6 @@
 # blog_example
 
-A [jaspr_next](https://pub.dev/packages/jaspr_next) application with PostgreSQL ORM, middleware, Riverpod and Tailwind defaults.
+A [jaspr_next](https://pub.dev/packages/jaspr_next) application with PostgreSQL ORM, middleware, Tailwind and Next.js-style file-system routes.
 
 > Requires Dart 3.13+ (`jaspr 0.24.0-beta.3`).
 > The database features require PostgreSQL (`DATABASE_URL`).
@@ -28,16 +28,15 @@ docker run -p 8080:8080 -e DATABASE_URL=postgresql://postgres:postgres@host:5432
 
 ## Files
 
-- `lib/app/` — Next.js-style file-system routes: `page.dart`, `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart`, `route.dart`
-- `lib/app/api/posts/route.dart`, `lib/app/api/posts/[id]/route.dart` — ORM-backed JSON API
-- `lib/middleware.dart` — Next.js-style middleware (`NextRequest` / `NextResponse`, matcher), sibling of `lib/app/`
-- `lib/db.dart` — `Orm` configuration (`DATABASE_URL` via `jaspr_next_env`), cache tags and database CLI entry (`jaspr_next db generate|migrate|rollback|status|reset`)
+- `lib/app/` — Next.js App Router-style routes: `page.dart`, `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart`, `route.dart`
+- `lib/app/**/page.dart` — page server component: `load()` reads params/query, calls `lib/data/`, sets metadata and returns the page component (inline in the same file)
+- `lib/app/todos/actions.dart` — server actions colocated with the todo route
+- `lib/app/api/posts/route.dart`, `lib/app/api/posts/[id]/route.dart` — JSON route handlers backed by `lib/data/`
+- `lib/components/post_list.dart` — UI shared by the home and blog pages
+- `lib/data/posts.dart`, `lib/data/todos.dart` — database access functions (`getPosts`, `getPostBySlug`, `createPost`, `getTodos`, ...)
+- `lib/db.dart` — `Orm` configuration (`DATABASE_URL` via `jaspr_next_env`), cache tags, `ormSession()` and database CLI entry (`jaspr_next db generate|migrate|rollback|status|reset`)
 - `lib/models/post.dart`, `lib/models/todo.dart` — `@Table` entities + generated `.g.dart`
-- `lib/services/` — database-backed repositories (`post_repo.dart`, `todo_repo.dart`, plus `orm_session.dart`)
-- `lib/features/<feature>/` — vertical feature slices: `*_loader.dart` loads data/meta, `*_view.dart` renders from props/providers, and `*_models.dart` holds view models when needed
-- `lib/shared/components/` — cross-feature UI components (`post_list.dart`)
-- `lib/providers.dart` — Riverpod providers; use `requestContextProvider` for request data
-- `lib/actions/todos.dart` — server actions for the todo example
+- `lib/middleware.dart` — Next.js-style middleware (`NextRequest` / `NextResponse`, matcher), sibling of `lib/app/`
 - `i18n/en.json`, `i18n/zh.json` — translation catalogs embedded by `jaspr_next codegen` into `.jaspr_next/i18n.g.dart`
 - `bin/server.dart` — jaspr_next server adapter entrypoint
 - `analysis_options.yaml` — lints from `package:lints`
@@ -49,24 +48,23 @@ docker run -p 8080:8080 -e DATABASE_URL=postgresql://postgres:postgres@host:5432
 
 ### Responsibility layout
 
-The scaffold already follows a small version of these boundaries:
+The scaffold follows the Next.js App Router conventions:
 
 ```
 lib/
-  app/**/page.dart           # PageModule wiring only; delegates to a feature loader
-  app/**/route.dart          # HTTP adapter: parse request -> service -> response
-  features/<feature>/
-    <feature>_loader.dart    # params/query -> services -> view models, meta, redirects
-    <feature>_view.dart      # presentational component fed by props/providers
-    <feature>_models.dart    # feature view models (optional)
-  services/                  # database/domain operations (post_repo.dart, todo_repo.dart)
+  app/**/page.dart           # PageModule(load: ...) = server component body
+  app/**/_components/        # optional route-private components (not routable)
+  app/todos/actions.dart     # Server Actions colocated with the segment
+  app/**/route.dart          # HTTP adapter: parse request -> data -> response
+  components/                # shared UI (post_list.dart)
+  data/                      # DAL functions (posts.dart, todos.dart)
   models/                    # jaspr_next_orm entities and generated .g.dart
-  shared/                    # cross-feature UI/utilities (shared/components/post_list.dart)
-  preview/                   # optional static fixtures, referenced only by loaders
+  db.dart                    # Orm config + ormSession() + db CLI
 ```
 
-Dependency direction: `app` -> `features` -> `services` -> `models`; `shared`
-may be used anywhere; preview/mock data must not be imported directly by views.
-Route files stay as wiring such as `PageModule(load: loadHomePage)`; loaders own
-request parsing, data loading, metadata, redirects and fallbacks, while views
-receive data through props or request-scoped providers.
+Dependency direction: `app` -> `data` -> `models`; `components` is shared UI;
+actions and route handlers also call `data` directly. Pages fetch in `load()`
+and pass rows to components as constructor props. Directory names starting with
+`_` are private (not routes), so segment-specific widgets can live beside the
+page that uses them. Request-scoped services (`ctx.get<T>()`) and Riverpod remain
+available, but the example does not use them for page data.

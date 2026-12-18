@@ -38,9 +38,21 @@ void main() {
         _write(root, 'lib/app/blog/not_found.dart', 'final notFound = 1;\n');
         _write(root, 'lib/app/blog/[slug]/page.dart', 'final page = 1;\n');
         _write(root, 'lib/app/blog/[slug]/error.dart', 'final error = 1;\n');
-        _write(root, 'lib/app/blog/[slug]/not_found.dart', 'final notFound = 1;\n');
-        _write(root, 'lib/app/(marketing)/about/page.dart', 'final page = 1;\n');
-        _write(root, 'lib/app/(marketing)/about/error.dart', 'final error = 1;\n');
+        _write(
+          root,
+          'lib/app/blog/[slug]/not_found.dart',
+          'final notFound = 1;\n',
+        );
+        _write(
+          root,
+          'lib/app/(marketing)/about/page.dart',
+          'final page = 1;\n',
+        );
+        _write(
+          root,
+          'lib/app/(marketing)/about/error.dart',
+          'final error = 1;\n',
+        );
         _write(root, 'lib/app/api/hello/route.dart', 'final route = 1;\n');
         _write(root, 'lib/app/_private/page.dart', 'final page = 1;\n');
         _write(root, 'lib/app/.hidden/page.dart', 'final page = 1;\n');
@@ -62,9 +74,14 @@ void main() {
           '/blog/[slug]',
         ]);
         expect(scan.apis.map((api) => api.path), ['/api/hello']);
-        expect(scan.rootLayouts, [p.join(root.path, 'lib', 'app', 'layout.dart')]);
+        expect(scan.rootLayouts, [
+          p.join(root.path, 'lib', 'app', 'layout.dart'),
+        ]);
         expect(scan.globalError, p.join(root.path, 'lib', 'app', 'error.dart'));
-        expect(scan.globalNotFound, p.join(root.path, 'lib', 'app', 'not_found.dart'));
+        expect(
+          scan.globalNotFound,
+          p.join(root.path, 'lib', 'app', 'not_found.dart'),
+        );
         expect(scan.middleware, p.join(root.path, 'lib', 'middleware.dart'));
 
         final slug = scan.pages.firstWhere(
@@ -74,7 +91,10 @@ void main() {
           'layout.dart',
           'layout.dart',
         ]);
-        expect(slug.layoutFiles.first, p.join(root.path, 'lib', 'app', 'layout.dart'));
+        expect(
+          slug.layoutFiles.first,
+          p.join(root.path, 'lib', 'app', 'layout.dart'),
+        );
         expect(
           slug.layoutFiles.last,
           p.join(root.path, 'lib', 'app', 'blog', 'layout.dart'),
@@ -95,7 +115,9 @@ void main() {
         );
 
         final about = scan.pages.firstWhere((page) => page.path == '/about');
-        expect(about.layoutFiles, [p.join(root.path, 'lib', 'app', 'layout.dart')]);
+        expect(about.layoutFiles, [
+          p.join(root.path, 'lib', 'app', 'layout.dart'),
+        ]);
         expect(about.errorFiles, [
           p.join(root.path, 'lib', 'app', '(marketing)', 'about', 'error.dart'),
           p.join(root.path, 'lib', 'app', 'error.dart'),
@@ -103,7 +125,10 @@ void main() {
         expect(about.notFoundFiles, [
           p.join(root.path, 'lib', 'app', 'not_found.dart'),
         ]);
-        expect(about.loadingFile, p.join(root.path, 'lib', 'app', 'loading.dart'));
+        expect(
+          about.loadingFile,
+          p.join(root.path, 'lib', 'app', 'loading.dart'),
+        );
 
         expect(scan.actions.map((action) => action.variableName), [
           'createTodo',
@@ -112,6 +137,30 @@ void main() {
         ]);
       },
     );
+
+    test('scans actions colocated in route segments', () {
+      final root = _tempProject();
+      _write(root, 'lib/app/page.dart', 'final page = 1;\n');
+      _write(root, 'lib/app/todos/page.dart', 'final page = 1;\n');
+      _write(
+        root,
+        'lib/app/todos/actions.dart',
+        '@serverAction\nfinal createTodo = 1;\n',
+      );
+      _write(
+        root,
+        'lib/app/blog/_components/post_list.dart',
+        'final postList = 1;\n',
+      );
+
+      final scan = scanProject(root.path);
+      expect(scan.pages.map((page) => page.path), ['/', '/todos']);
+      expect(scan.actions.map((action) => action.variableName), ['createTodo']);
+      expect(
+        scan.actions.single.file,
+        p.join(root.path, 'lib', 'app', 'todos', 'actions.dart'),
+      );
+    });
 
     test(
       'reports missing modules, syntax errors and misused action annotations',
@@ -329,7 +378,10 @@ void main() {
       expect(scan.i18n!.warnings.first, contains('nav.about'));
 
       final files = generateProject(scan);
-      expect(files.map((file) => p.basename(file.path)), contains('i18n.g.dart'));
+      expect(
+        files.map((file) => p.basename(file.path)),
+        contains('i18n.g.dart'),
+      );
       final generated = File(
         p.join(root.path, '.jaspr_next', 'i18n.g.dart'),
       ).readAsStringSync();

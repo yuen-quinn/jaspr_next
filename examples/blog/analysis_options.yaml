@@ -19,7 +19,6 @@ linter:
     - provide_deprecation_message
     - require_trailing_commas
     - unawaited_futures
-    - unnecessary_await_in_return
     - unnecessary_lambdas
     - unnecessary_library_directive
     - use_super_parameters

@@ -17,7 +17,7 @@ import '../lib/app/boom/page.dart' as _r11;
 import '../lib/app/todos/page.dart' as _r12;
 import '../lib/app/api/posts/route.dart' as _r13;
 import '../lib/app/api/posts/[id]/route.dart' as _r14;
-import '../lib/actions/todos.dart' as _a0;
+import '../lib/app/todos/actions.dart' as _a0;
 import '../lib/middleware.dart' as _r15;
 
 RouteManifest buildManifest() {
