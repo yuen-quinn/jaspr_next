@@ -921,9 +921,46 @@ dart run build_runner build
 
 生成物包括：`Users` 类型化网关（`Users.where(...)`、`Users.all()`、`Users.select(...)`、`Users.findByPk(...)`）、`UserInsert` / `UserPatch`、`User.fromRow`、`User.toJson()`（省略隐藏列、Snowflake id 输出为字符串）。
 
-常用注解：`@Table`、`@Id(strategy: IdStrategy.snowflake | autoIncrement | uuid | assigned)`、`@SnowflakeId`、`@Column`（含 `name`、`type`、`length`、`precision`、`scale`、`unique`、`defaultValue`；`Column.numeric`、`Column.varchar`）、`@Hidden`、`@CreatedAt`、`@UpdatedAt`、`@DeletedAt`、`@Version`、`@ManyToOne`、`@OneToMany`、`@OneToOne`、`@ManyToMany`。
+常用注解：`@Table`、`@Id(strategy: IdStrategy.snowflake | autoIncrement | uuid | assigned)`、`@SnowflakeId`、`@Column`（含 `name`、`type`、`length`、`precision`、`scale`、`dimensions`、`unique`、`defaultValue`；`Column.numeric`、`Column.varchar`、`Column.vector`）、`@VectorIndex`、`@Hidden`、`@CreatedAt`、`@UpdatedAt`、`@DeletedAt`、`@Version`、`@ManyToOne`、`@OneToMany`、`@OneToOne`、`@ManyToMany`。
 
-`ColumnType`：`bigint`、`integer`、`text`、`varchar`、`boolean`、`doublePrecision`、`numeric`、`timestamptz`、`date`、`uuid`、`bytea`、`jsonb`、`textArray`、`bigintArray`、`uuidArray`、`inet`、`int4Range`、`timestamptzRange`。
+`ColumnType`：`bigint`、`integer`、`text`、`varchar`、`boolean`、`doublePrecision`、`numeric`、`timestamptz`、`date`、`uuid`、`bytea`、`jsonb`、`textArray`、`bigintArray`、`uuidArray`、`inet`、`int4Range`、`timestamptzRange`、`vector`。
+
+#### 向量与 pgvector
+
+需要 PostgreSQL 安装 pgvector 扩展（≥ 0.7）；`orm.sync()` 与迁移会在需要时自动执行 `CREATE EXTENSION IF NOT EXISTS vector`。
+
+```dart
+@Table('documents')
+class Document {
+  @Id()
+  final int id;
+
+  @Column.vector(dimensions: 1536)
+  @VectorIndex(metric: VectorMetric.cosine) // 默认 HNSW；可设 method: VectorIndexMethod.ivfflat
+  final Vector embedding;
+}
+```
+
+```dart
+final q = Vector([0.1, 0.2, /* ... */]);
+
+final docs = await Documents
+    .where((d) => d.embedding.cosineDistanceTo(q).lt(0.2))
+    .orderBy((d) => d.embedding.cosineDistanceTo(q).asc())
+    .limit(10)
+    .toList();
+
+final rows = await Documents
+    .orderBy((d) => d.embedding.l2DistanceTo(q).asc())
+    .select2((d) => (d.id, d.embedding.l2DistanceTo(q)))
+    .toList();
+```
+
+- `Vector` 内部按 float32 存储，与 pgvector 精度一致；支持 `toJson()` / `Vector.fromJson(...)` / `Vector.parse(...)`。
+- 距离表达式：`l2DistanceTo`（`<->`）、`cosineDistanceTo`（`<=>`）、`innerProductDistanceTo`（`<#>`，负内积）、`l1DistanceTo`（`<+>`）以及 `distanceTo(vector, metric: ...)`。
+- 索引：`@VectorIndex(name, metric, method, m, efConstruction, lists)`；默认 `hnsw + l2`、`m=16`、`ef_construction=64`，IVFFlat 默认 `lists=100`。`vector` 的 HNSW/IVFFlat 最多 2000 维。
+- 维度不一致会在查询构建时抛 `ArgumentError`；修改已有向量列维度不能直接 `alterColumn`，需新增列回填后删除旧列。
+- 会话级调参（必须在事务内，仅影响当前事务）：`await tx.setVectorSearchOptions(efSearch: 100, ivfflatProbes: 20);`。
 
 ### 20.2 运行时与 CRUD
 
@@ -971,7 +1008,7 @@ await orm.run((db) async {
 - 乐观锁：`expectVersion(version)` 配合 `@Version`
 - 游标分页：`cursorPage(limit: 20, after: page.nextCursor)`（仅主键游标）
 - 组合主键：多个 `@Id(strategy: IdStrategy.assigned)`，`findByPk((orderId: 7, lineNo: 1))`
-- PG 类型：`textArray`、`inet`、`int4Range`、枚举按名称存储等
+- PG 类型：`textArray`、`inet`、`int4Range`、枚举（默认按名称存 `text`，`@Enumerated(EnumType.native)` 使用 PostgreSQL 原生 enum 类型）等
 - 诊断：`q.toSqlWithParams(session: ctx.db)`（隐藏列参数显示为 `***`）、`await q.explain(session: ctx.db)`
 
 示例：
@@ -1077,7 +1114,7 @@ jaspr_next db reset --force
 
 - 生成的迁移使用类型化 DSL（`ctx.createTable`、`ctx.addColumn` 等）；数据迁移可使用 `ctx.query(Users).where(...).update(...)`。
 - 迁移通过 PostgreSQL advisory lock 串行化，校验已应用历史的 checksum。
-- 破坏性 DDL（`dropTable` / `dropColumn` / `alterColumn`）需要 `--allow-destructive`。
+- 破坏性 DDL（`dropTable` / `dropColumn` / `alterColumn` / `dropIndex`）需要 `--allow-destructive`。
 - `orm.sync()` 仍是开发辅助，仅当 `OrmConfig.debug` 为 true 时可用。
 
 ### 20.7 ORM 测试
@@ -1095,7 +1132,7 @@ TEST_DATABASE_URL='postgresql://postgres@127.0.0.1:5432/orm_test' dart test
 
 ### 20.8 0.1 有意不包含
 
-CTE / 集合操作、四表以上连接、JSONB 路径/数组/全文谓词、自定义 `Codec` / `@JsonColumn` / `@Uuid` / `@Enumerated` 注解、索引/约束注解、`update/delete ... returning`、多列 keyset 游标。`cursorPage` 仅支持主键游标；连接支持 2–4 张表。
+CTE / 集合操作、四表以上连接、JSONB 路径/数组/全文谓词、自定义 `Codec` / `@JsonColumn` / `@Uuid` 注解、通用索引/约束注解（仅提供 pgvector 的 `@VectorIndex`）、`update/delete ... returning`、多列 keyset 游标。`cursorPage` 仅支持主键游标；连接支持 2–4 张表。向量功能当前只支持 pgvector 的 `vector(n)`（`halfvec` / `sparsevec` / `bit` 暂未覆盖）。
 
 ---
 

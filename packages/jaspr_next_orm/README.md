@@ -15,7 +15,9 @@ Current slice: **M1–M5 + M6 core**:
 - jaspr_next `ctx.db`, `ctx.db.transaction` (isolation / read-only / savepoints / retry),
   `ctx.db.cachedFor`, `cacheTags` invalidation after commit, `orm.configure`, `orm.serveWithOrm`
 - ORM-to-HTTP error mapping (`mapOrmErrorToHttp`) for API routes, actions and pages
-- composite primary keys, PG arrays / `inet` / ranges, enums
+- composite primary keys, PG arrays / `inet` / ranges, enums (text and native PostgreSQL enum types)
+- pgvector: `Vector` columns (`vector(n)`), distance expressions and ordering, HNSW/IVFFlat
+  `@VectorIndex`, automatic extension management and schema/migration diffing
 - relations: `@ManyToOne`, `@OneToMany`, `@OneToOne`, `@ManyToMany`; nested/filtered `include`,
   generated lazy loaders (`loadPosts()` / `loadAuthor()` ...), cascade save (`save(entity, cascade: true)`),
   and relation graph predicates (`any` / `none` / `every`)
@@ -26,9 +28,11 @@ Current slice: **M1–M5 + M6 core**:
 
 Deliberately out of scope for 0.1 (uncommon; revisit only if a real app needs them):
 CTE / set operations, joins deeper than four tables, JSONB path / array / full-text predicates,
-custom `Codec` / `@JsonColumn` / `@Uuid` / `@Enumerated` annotations, index/constraint
-annotations, `update/delete ... returning`, multi-column keyset cursors. `cursorPage` stays
-primary-key-only; joins cover two to four tables.
+custom `Codec` / `@JsonColumn` / `@Uuid` annotations, general index/constraint
+annotations (only pgvector's `@VectorIndex` is provided), `update/delete ... returning`,
+multi-column keyset cursors. `cursorPage` stays primary-key-only; joins cover two to four
+tables. Vector support covers pgvector `vector(n)` only (`halfvec` / `sparsevec` / `bit`
+are not included yet).
 
 ## Packages
 
@@ -305,8 +309,49 @@ final String ip;                  // inet, read as host(ip)
 final Range<int> span;            // IntRange
 
 @Column()
-final Role role;                  // enum stored by name
+final Role role;                  // enum stored by name (text)
+
+@Enumerated(EnumType.native)
+final TaskStatus status;          // PostgreSQL enum type `task_status`
 ```
+
+## Vectors (pgvector)
+
+Requires the PostgreSQL `vector` extension (pgvector ≥ 0.7). `orm.sync()` and
+migrations run `CREATE EXTENSION IF NOT EXISTS vector` automatically when a
+table has vector columns or indexes.
+
+```dart
+@Column.vector(dimensions: 1536)
+@VectorIndex(metric: VectorMetric.cosine) // HNSW by default
+final Vector embedding;
+
+// Query:
+final q = Vector([/* 1536 floats */]);
+final nearest = await Documents
+    .where((d) => d.embedding.cosineDistanceTo(q).lt(0.2))
+    .orderBy((d) => d.embedding.cosineDistanceTo(q).asc())
+    .limit(10)
+    .toList();
+
+final scored = await Documents
+    .orderBy((d) => d.embedding.l2DistanceTo(q).asc())
+    .select2((d) => (d.id, d.embedding.l2DistanceTo(q)))
+    .toList();
+```
+
+- Distances: `l2DistanceTo` (`<->`), `cosineDistanceTo` (`<=>`),
+  `innerProductDistanceTo` (`<#>`), `l1DistanceTo` (`<+>`), or
+  `distanceTo(v, metric: VectorMetric.cosine)`.
+- Index: `@VectorIndex(name, metric, method, m, efConstruction, lists)`;
+  `VectorIndexMethod.hnsw` (default) or `ivfflat`; `vector` indexes support up
+  to 2000 dimensions. Schema snapshots diff indexes and generated migrations
+  create/drop them.
+- Tuning inside a transaction:
+  `await tx.setVectorSearchOptions(efSearch: 100, ivfflatProbes: 20);`
+  (`SET LOCAL`, never leaks through the pool).
+- `Vector` quantizes to float32, decodes pgvector text and binary results, and
+  serializes to JSON as a list of numbers.
 
 ## Joins, relations and cascade saves
 

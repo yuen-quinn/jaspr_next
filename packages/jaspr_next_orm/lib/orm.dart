@@ -15,6 +15,7 @@ export 'package:postgres/postgres.dart'
 export 'src/annotations/annotations.dart';
 export 'src/metadata/column_ref.dart';
 export 'src/metadata/db_table.dart';
+export 'src/metadata/index_spec.dart';
 export 'src/metadata/relation.dart';
 export 'src/query/expression.dart';
 export 'src/query/join_query.dart';
@@ -29,3 +30,4 @@ export 'src/schema/migration.dart';
 export 'src/schema/schema.dart';
 export 'src/types/optional.dart';
 export 'src/types/sql_type.dart';
+export 'src/types/vector.dart';

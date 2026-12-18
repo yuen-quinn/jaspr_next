@@ -1,6 +1,7 @@
 import '../annotations/annotations.dart';
 import '../query/expression.dart';
 import '../types/sql_type.dart';
+import '../types/vector.dart';
 
 /// A typed reference to a database column.
 final class ColumnRef<T> extends BaseExpr<T> {
@@ -148,11 +149,76 @@ final class ColumnRef<T> extends BaseExpr<T> {
   Expr<bool> between(T lower, T upper) => gte(lower) & lte(upper);
   Expr<bool> notBetween(T lower, T upper) => lt(lower) | gt(upper);
 
-  Order asc() => Order(this, ascending: true);
-  Order desc() => Order(this, ascending: false);
+  Order asc({bool? nullsFirst}) =>
+      Order(this, ascending: true, nullsFirst: nullsFirst);
+  Order desc({bool? nullsFirst}) =>
+      Order(this, ascending: false, nullsFirst: nullsFirst);
 
   @override
   String toString() => '$tableName.$name';
+}
+
+/// Distance expressions for pgvector columns (nullable columns included).
+extension VectorColumnExpressions on ColumnRef<Vector?> {
+  void _checkDimension(Vector vector) {
+    final dimension = sqlType.vectorDimension;
+    if (dimension != null && vector.dimension != dimension) {
+      throw ArgumentError.value(
+        vector.dimension,
+        'vector',
+        'column "$tableName.$name" expects a $dimension-dimensional vector',
+      );
+    }
+  }
+
+  /// Distance to [vector] using [metric] (defaults to L2).
+  Expr<double> distanceTo(
+    Vector vector, {
+    VectorMetric metric = VectorMetric.l2,
+  }) {
+    _checkDimension(vector);
+    return _VectorDistanceExpr(this, vector, metric);
+  }
+
+  Expr<double> l2DistanceTo(Vector vector) =>
+      distanceTo(vector, metric: VectorMetric.l2);
+
+  Expr<double> cosineDistanceTo(Vector vector) =>
+      distanceTo(vector, metric: VectorMetric.cosine);
+
+  /// Negated inner product (`<#>`); lower values are more similar.
+  Expr<double> innerProductDistanceTo(Vector vector) =>
+      distanceTo(vector, metric: VectorMetric.innerProduct);
+
+  Expr<double> l1DistanceTo(Vector vector) =>
+      distanceTo(vector, metric: VectorMetric.l1);
+}
+
+final class _VectorDistanceExpr extends BaseExpr<double> {
+  const _VectorDistanceExpr(this.column, this.vector, this.metric);
+
+  final ColumnRef<Vector?> column;
+  final Vector vector;
+  final VectorMetric metric;
+
+  @override
+  double decodeValue(Object? value) {
+    if (value is num) return value.toDouble();
+    if (value is String) {
+      final parsed = double.tryParse(value);
+      if (parsed != null) return parsed;
+    }
+    throw FormatException('Cannot decode $value as double');
+  }
+
+  @override
+  void writeSql(SqlWriter writer) {
+    writer.write('(');
+    column.writeSql(writer);
+    writer.write(' ${metric.sqlOperator} ');
+    writer.write(writer.addParameter(vector.toSqlLiteral()));
+    writer.write('::vector)');
+  }
 }
 
 final class _Fn extends BaseExpr<bool> {

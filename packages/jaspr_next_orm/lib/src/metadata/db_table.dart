@@ -3,6 +3,7 @@ import '../query/join_query.dart';
 import '../query/query.dart';
 import '../runtime/session.dart';
 import 'column_ref.dart';
+import 'index_spec.dart';
 import 'relation.dart';
 import 'table_metadata.dart';
 
@@ -70,6 +71,10 @@ abstract class DbTable<T, C extends DbTable<T, C, Cols>, Cols>
 
   /// Relations declared on this table (generated).
   List<RelationRef<dynamic, dynamic, dynamic>> get relations => const [];
+
+  /// pgvector indexes declared on this table (generated).
+  @override
+  List<IndexSpec> get indexes => const [];
 
   /// Decodes the entity from a database row.
   T fromRow(Map<String, Object?> row);

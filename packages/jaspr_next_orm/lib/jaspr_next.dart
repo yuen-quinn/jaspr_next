@@ -69,6 +69,10 @@ HttpException? mapOrmErrorToHttp(Object error) {
       503,
       'The database is temporarily unavailable.',
     ),
+    OrmExtensionUnavailable() => const HttpException(
+      500,
+      'A required database extension is not available.',
+    ),
     OrmReadOnlyError() => const HttpException(
       503,
       'The database is read-only.',

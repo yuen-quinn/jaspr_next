@@ -59,3 +59,8 @@ final class OrmReadOnlyError extends OrmException {
   const OrmReadOnlyError()
     : super('This OrmSession is read-only; writes are not allowed.');
 }
+
+/// Thrown when a required PostgreSQL extension cannot be enabled.
+final class OrmExtensionUnavailable extends OrmException {
+  const OrmExtensionUnavailable(super.message, {super.cause, super.code});
+}

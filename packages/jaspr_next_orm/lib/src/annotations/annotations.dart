@@ -1,8 +1,29 @@
 /// Annotations used to describe entities.
 library;
 
+import '../types/vector.dart';
+
 /// Primary key generation strategy.
 enum IdStrategy { snowflake, autoIncrement, uuid, assigned }
+
+/// How a Dart enum is persisted.
+enum EnumType {
+  /// Store the enum member name in a `text` column (default).
+  name,
+
+  /// Use a native PostgreSQL enum type (`CREATE TYPE ... AS ENUM`).
+  native,
+}
+
+/// Explicitly configures how an enum field is persisted.
+final class Enumerated {
+  final EnumType type;
+
+  /// Native PostgreSQL type name. Defaults to the snake_case enum class name.
+  final String? name;
+
+  const Enumerated([this.type = EnumType.name, this.name]);
+}
 
 /// Declares a database table.
 final class Table {
@@ -41,6 +62,7 @@ enum ColumnType {
   inet,
   int4Range,
   timestamptzRange,
+  vector,
 }
 
 /// Declares a persisted column.
@@ -48,6 +70,9 @@ final class Column {
   final String? name;
   final ColumnType? type;
   final int? length, precision, scale;
+
+  /// Component count for `ColumnType.vector` columns.
+  final int? dimensions;
   final bool unique;
   final Object? defaultValue;
 
@@ -57,9 +82,21 @@ final class Column {
     this.length,
     this.precision,
     this.scale,
+    this.dimensions,
     this.unique = false,
     this.defaultValue,
   });
+
+  /// A pgvector column with [dimensions] components.
+  const Column.vector({
+    required this.dimensions,
+    this.name,
+    this.unique = false,
+    this.defaultValue,
+  }) : type = ColumnType.vector,
+       length = null,
+       precision = null,
+       scale = null;
 
   const Column.numeric({
     this.name,
@@ -68,7 +105,8 @@ final class Column {
     this.unique = false,
     this.defaultValue,
   }) : type = ColumnType.numeric,
-       length = null;
+       length = null,
+       dimensions = null;
 
   const Column.varchar({
     this.name,
@@ -77,7 +115,25 @@ final class Column {
     this.defaultValue,
   }) : type = ColumnType.varchar,
        precision = null,
-       scale = null;
+       scale = null,
+       dimensions = null;
+}
+
+/// Declares a pgvector index on the annotated vector column.
+final class VectorIndex {
+  final String? name;
+  final VectorMetric metric;
+  final VectorIndexMethod method;
+  final int? m, efConstruction, lists;
+
+  const VectorIndex({
+    this.name,
+    this.metric = VectorMetric.l2,
+    this.method = VectorIndexMethod.hnsw,
+    this.m,
+    this.efConstruction,
+    this.lists,
+  });
 }
 
 /// Excludes a column from JSON output and redacts it in logs.

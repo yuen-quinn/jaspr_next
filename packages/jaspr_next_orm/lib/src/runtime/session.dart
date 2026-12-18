@@ -131,6 +131,37 @@ final class OrmSession {
     return cached(key, compute, tags: tags, ttl: ttl);
   }
 
+  /// Sets transaction-local pgvector search parameters.
+  ///
+  /// Uses `SET LOCAL`, so the settings only apply to the current transaction
+  /// and never leak back into the connection pool.
+  Future<void> setVectorSearchOptions({
+    int? efSearch,
+    int? ivfflatProbes,
+  }) async {
+    if (!_inTransaction) {
+      throw StateError(
+        'setVectorSearchOptions(...) must be called inside a transaction.',
+      );
+    }
+    if (efSearch != null) {
+      if (efSearch < 1) {
+        throw ArgumentError.value(efSearch, 'efSearch', 'must be >= 1');
+      }
+      await executor.execute('SET LOCAL hnsw.ef_search = $efSearch');
+    }
+    if (ivfflatProbes != null) {
+      if (ivfflatProbes < 1) {
+        throw ArgumentError.value(
+          ivfflatProbes,
+          'ivfflatProbes',
+          'must be >= 1',
+        );
+      }
+      await executor.execute('SET LOCAL ivfflat.probes = $ivfflatProbes');
+    }
+  }
+
   void _recordWrite(TableMetadata table) {
     if (_inTransaction) {
       _writtenTables.add(table);

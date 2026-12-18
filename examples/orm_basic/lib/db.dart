@@ -7,6 +7,7 @@ import 'package:orm_basic/models/order_item.dart';
 import 'package:orm_basic/models/post.dart';
 import 'package:orm_basic/models/profile.dart';
 import 'package:orm_basic/models/role_record.dart';
+import 'package:orm_basic/models/status_record.dart';
 import 'package:orm_basic/models/tag.dart';
 import 'package:orm_basic/models/user.dart';
 import 'package:orm_basic/orm/migrations.g.dart';
@@ -26,6 +27,7 @@ final orm = Orm(
       OrderItems,
       FeatureRecords,
       RoleRecords,
+      StatusRecords,
     ],
     migrations: generatedMigrations,
     snowflake: const SnowflakeConfig(nodeId: 9),

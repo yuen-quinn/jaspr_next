@@ -2,7 +2,10 @@
 library;
 
 import '../metadata/column_ref.dart';
+import '../metadata/index_spec.dart';
 import '../metadata/table_metadata.dart';
+import '../types/sql_type.dart';
+import '../types/vector.dart';
 
 final class ColumnSchema {
   const ColumnSchema({
@@ -13,6 +16,7 @@ final class ColumnSchema {
     this.unique = false,
     this.autoIncrement = false,
     this.defaultValue,
+    this.enumType,
   });
 
   factory ColumnSchema.fromJson(Map<String, Object?> json) => ColumnSchema(
@@ -23,6 +27,11 @@ final class ColumnSchema {
     unique: json['unique'] as bool? ?? false,
     autoIncrement: json['auto_increment'] as bool? ?? false,
     defaultValue: json['default'],
+    enumType: json['enum_type'] == null
+        ? null
+        : NativeEnumType.fromJson(
+            Map<String, Object?>.from(json['enum_type'] as Map),
+          ),
   );
 
   factory ColumnSchema.fromMetadata(ColumnRef<dynamic> column) => ColumnSchema(
@@ -33,11 +42,18 @@ final class ColumnSchema {
     unique: column.unique,
     autoIncrement: column.autoIncrement,
     defaultValue: column.defaultValue,
+    enumType: column.sqlType.nativeEnum,
   );
 
   final String name, sqlType;
   final bool nullable, primaryKey, unique, autoIncrement;
   final Object? defaultValue;
+
+  /// Native PostgreSQL enum metadata when [sqlType] is an enum type.
+  final NativeEnumType? enumType;
+
+  /// Declared dimension when [sqlType] is a pgvector `vector(n)`.
+  int? get vectorDimensions => parseVectorDimensions(sqlType);
 
   Map<String, Object?> toJson() => {
     'name': name,
@@ -47,6 +63,7 @@ final class ColumnSchema {
     'unique': unique,
     'auto_increment': autoIncrement,
     if (defaultValue != null) 'default': defaultValue,
+    if (enumType != null) 'enum_type': enumType!.toJson(),
   };
 }
 
@@ -56,6 +73,7 @@ final class TableSchema {
     this.schema = 'public',
     required this.columns,
     this.primaryKey = const [],
+    this.indexes = const [],
   });
 
   factory TableSchema.fromJson(Map<String, Object?> json) => TableSchema(
@@ -69,6 +87,10 @@ final class TableSchema {
       for (final raw in (json['primary_key'] as List? ?? const []))
         raw as String,
     ],
+    indexes: [
+      for (final raw in (json['indexes'] as List? ?? const []))
+        IndexSpec.fromJson(Map<String, Object?>.from(raw as Map)),
+    ],
   );
 
   factory TableSchema.fromMetadata(TableMetadata table) => TableSchema(
@@ -78,11 +100,30 @@ final class TableSchema {
       for (final column in table.columns) ColumnSchema.fromMetadata(column),
     ],
     primaryKey: [for (final column in table.primaryKey) column.name],
+    indexes: [for (final index in table.indexes) index],
   );
 
   final String name, schema;
   final List<ColumnSchema> columns;
   final List<String> primaryKey;
+  final List<IndexSpec> indexes;
+
+  /// Whether this table needs the pgvector extension (`vector` column/index).
+  bool get requiresVectorExtension =>
+      columns.any((column) => column.vectorDimensions != null) ||
+      indexes.isNotEmpty;
+
+  /// Distinct native PostgreSQL enum types referenced by this table's columns.
+  List<NativeEnumType> get enumTypes {
+    final seen = <String>{};
+    final result = <NativeEnumType>[];
+    for (final column in columns) {
+      final type = column.enumType;
+      if (type == null) continue;
+      if (seen.add('${type.schema}.${type.name}')) result.add(type);
+    }
+    return result;
+  }
 
   String get qualifiedName =>
       schema.isEmpty || schema == 'public' ? name : '$schema.$name';
@@ -92,6 +133,8 @@ final class TableSchema {
     'schema': schema,
     'columns': [for (final column in columns) column.toJson()],
     'primary_key': primaryKey,
+    if (indexes.isNotEmpty)
+      'indexes': [for (final index in indexes) index.toJson()],
   };
 }
 

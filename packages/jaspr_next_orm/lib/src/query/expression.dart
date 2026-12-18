@@ -103,6 +103,14 @@ final class Order {
   }
 }
 
+/// Ordering for any expression (distances, aggregates, arithmetic, ...).
+extension ExprOrdering<T> on Expr<T> {
+  Order asc({bool? nullsFirst}) =>
+      Order(this, ascending: true, nullsFirst: nullsFirst);
+  Order desc({bool? nullsFirst}) =>
+      Order(this, ascending: false, nullsFirst: nullsFirst);
+}
+
 /// A literal expression, useful for generated code and tests.
 final class ValueExpr<T> extends BaseExpr<T> {
   const ValueExpr(

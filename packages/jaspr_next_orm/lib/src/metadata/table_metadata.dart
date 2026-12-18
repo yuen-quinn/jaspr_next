@@ -1,4 +1,5 @@
 import 'column_ref.dart';
+import 'index_spec.dart';
 
 /// Non-generic view over a generated table, used by `OrmConfig` and `sync`.
 abstract interface class TableMetadata {
@@ -12,4 +13,5 @@ abstract interface class TableMetadata {
   ColumnRef? get updatedAtColumn;
   ColumnRef? get deletedAtColumn;
   bool get hasSoftDelete;
+  List<IndexSpec> get indexes;
 }

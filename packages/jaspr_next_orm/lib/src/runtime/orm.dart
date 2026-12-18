@@ -5,8 +5,11 @@ import 'package:path/path.dart' as p;
 
 import '../dialect/postgres_dialect.dart';
 import '../driver/postgres_driver.dart';
+import '../metadata/index_spec.dart';
 import '../schema/migration.dart';
 import '../schema/schema.dart';
+import '../types/sql_type.dart';
+import '../types/vector.dart';
 import 'config.dart';
 import 'session.dart';
 import 'snowflake.dart';
@@ -90,6 +93,7 @@ final class Orm {
         'orm.sync() is only allowed when OrmConfig.debug is true; use migrations in production.',
       );
     }
+    var vectorExtensionEnsured = false;
     final seen = <String>{};
     for (final table in config.tables) {
       final qualified = table.qualifiedName;
@@ -101,9 +105,20 @@ final class Orm {
           'CREATE SCHEMA IF NOT EXISTS ${_dialect.quote(table.schema!)}',
         );
       }
-      await driver.execute(
-        buildCreateTableSql(TableSchema.fromMetadata(table), _dialect),
-      );
+      final schema = TableSchema.fromMetadata(table);
+      for (final enumType in schema.enumTypes) {
+        await ensureEnumType(
+          driver,
+          enumType,
+          _dialect,
+          addMissingValues: true,
+        );
+      }
+      if (schema.requiresVectorExtension && !vectorExtensionEnsured) {
+        await ensureVectorExtensionOn(driver);
+        vectorExtensionEnsured = true;
+      }
+      await driver.execute(buildCreateTableSql(schema, _dialect));
       final rows = await driver.query(
         'SELECT column_name FROM information_schema.columns '
         r'WHERE table_schema = $1 AND table_name = $2',
@@ -118,7 +133,93 @@ final class Orm {
           '${columnDdl(ColumnSchema.fromMetadata(column), _dialect, inlinePrimaryKey: false)}',
         );
       }
+      await _syncIndexes(schema);
     }
+  }
+
+  Future<void> _syncIndexes(TableSchema schema) async {
+    for (final index in schema.indexes) {
+      final column = schema.columns
+          .where((column) => column.name == index.column)
+          .firstOrNull;
+      if (column == null) {
+        throw StateError(
+          'Index "${index.name}" references missing column '
+          '"${schema.name}"."${index.column}".',
+        );
+      }
+      final dimensions = column.vectorDimensions;
+      if (dimensions == null) {
+        throw StateError(
+          'Index "${index.name}" references non-vector column '
+          '"${schema.name}"."${index.column}".',
+        );
+      }
+      final existing = await driver.query(
+        'SELECT am.amname::text AS method, opc.opcname::text AS opclass, '
+        'i.reloptions AS options '
+        'FROM pg_class i '
+        'JOIN pg_index ix ON ix.indexrelid = i.oid '
+        'JOIN pg_class t ON t.oid = ix.indrelid '
+        'JOIN pg_namespace nt ON nt.oid = t.relnamespace '
+        'JOIN pg_am am ON am.oid = i.relam '
+        'JOIN pg_opclass opc ON opc.oid = ix.indclass[0] '
+        'WHERE nt.nspname = \$1 AND t.relname = \$2 AND i.relname = \$3',
+        [schema.schema, schema.name, index.name],
+      );
+      final expectedOptions = switch (index.method) {
+        VectorIndexMethod.hnsw => [
+          'ef_construction=${index.efConstruction}',
+          'm=${index.m}',
+        ],
+        VectorIndexMethod.ivfflat => ['lists=${index.lists}'],
+      };
+      var matches = false;
+      if (existing.isNotEmpty) {
+        final row = existing.first;
+        final actualOptions = _normalizeIndexOptions(row['options']);
+        matches =
+            row['method'] == index.method.name &&
+            row['opclass'] == index.metric.indexOpclass &&
+            _sameStrings(actualOptions, expectedOptions);
+      }
+      if (matches) continue;
+      if (existing.isNotEmpty) {
+        await driver.execute(
+          'DROP INDEX IF EXISTS ${_dialect.qualifiedTable(index.name, schema.schema)}',
+        );
+      }
+      await driver.execute(
+        buildCreateIndexSql(
+          table: schema.name,
+          schema: schema.schema,
+          index: index,
+          dialect: _dialect,
+          dimension: dimensions,
+        ),
+      );
+    }
+  }
+
+  List<String> _normalizeIndexOptions(Object? raw) {
+    final values = raw is List
+        ? [for (final item in raw) '$item']
+        : raw is String
+        ? [raw]
+        : const <String>[];
+    final normalized = [
+      for (final value in values)
+        value.replaceAll('"', '').replaceAll(' ', '').toLowerCase(),
+    ]..sort();
+    return normalized;
+  }
+
+  bool _sameStrings(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   String get _migrationTableSql =>
@@ -298,6 +399,15 @@ final class Orm {
         'DROP TABLE IF EXISTS ${_dialect.qualifiedTable(table.name, table.schema)} CASCADE',
       );
     }
+    final enumTypes = <String, NativeEnumType>{};
+    for (final table in config.tables) {
+      for (final type in TableSchema.fromMetadata(table).enumTypes) {
+        enumTypes['${type.schema}.${type.name}'] = type;
+      }
+    }
+    for (final type in enumTypes.values) {
+      await driver.execute(buildDropEnumTypeSql(type, _dialect));
+    }
     await driver.execute('DROP TABLE IF EXISTS $_migrationTableSql CASCADE');
   }
 
@@ -355,10 +465,35 @@ final class Orm {
           );
         }
       }
+      final oldIndexes = {for (final index in old.indexes) index.name: index};
+      final newIndexes = {
+        for (final index in table.indexes) index.name: index,
+      };
+      for (final index in table.indexes) {
+        final before = oldIndexes[index.name];
+        if (before == null) {
+          add(
+            _createIndexCall(table, index),
+            _dropIndexCall(table, index),
+          );
+        } else if (before != index) {
+          add(_dropIndexCall(table, before), _createIndexCall(table, before));
+          add(_createIndexCall(table, index), _dropIndexCall(table, index));
+        }
+      }
+      for (final index in old.indexes) {
+        if (!newIndexes.containsKey(index.name)) {
+          add(_dropIndexCall(table, index), _createIndexCall(table, index));
+        }
+      }
     }
     for (final entry in previousTables) {
       if (current.tables.containsKey(entry.key)) continue;
       add(_dropTableCall(entry.value), _createTableCall(entry.value));
+    }
+    if (up.isNotEmpty &&
+        current.tables.values.any((table) => table.requiresVectorExtension)) {
+      up.insert(0, 'ctx.ensureVectorExtension()');
     }
 
     snapshot.parent.createSync(recursive: true);
@@ -407,8 +542,23 @@ final class Orm {
   String _createTableCall(TableSchema table) =>
       'ctx.createTable(TableSchema.fromJson(${_jsonArgument(table.toJson())}))';
 
-  String _dropTableCall(TableSchema table) =>
-      "ctx.dropTable('${table.name}', schema: '${table.schema}')";
+  String _dropTableCall(TableSchema table) {
+    final buffer = StringBuffer(
+      "ctx.dropTable('${table.name}', schema: '${table.schema}'",
+    );
+    final enums = table.enumTypes;
+    if (enums.isNotEmpty) {
+      final list = enums
+          .map(
+            (type) =>
+                'NativeEnumType.fromJson(${_jsonArgument(type.toJson())})',
+          )
+          .join(', ');
+      buffer.write(', enumTypes: [$list]');
+    }
+    buffer.write(')');
+    return buffer.toString();
+  }
 
   String _addColumnCall(TableSchema table, ColumnSchema column) =>
       "ctx.addColumn('${table.name}', ColumnSchema.fromJson(${_jsonArgument(column.toJson())}), "
@@ -420,6 +570,19 @@ final class Orm {
   String _alterColumnCall(TableSchema table, ColumnSchema column) =>
       "ctx.alterColumn('${table.name}', ColumnSchema.fromJson(${_jsonArgument(column.toJson())}), "
       "schema: '${table.schema}')";
+
+  String _createIndexCall(TableSchema table, IndexSpec index) {
+    final dimensions = table.columns
+        .where((column) => column.name == index.column)
+        .firstOrNull
+        ?.vectorDimensions;
+    return 'ctx.createIndex(IndexSpec.fromJson(${_jsonArgument(index.toJson())}), '
+        "table: '${table.name}', schema: '${table.schema}'"
+        '${dimensions == null ? '' : ', dimensions: $dimensions'})';
+  }
+
+  String _dropIndexCall(TableSchema table, IndexSpec index) =>
+      "ctx.dropIndex('${index.name}', schema: '${table.schema}')";
 
   Future<void> _writeMigrationAggregator(String outDir) async {
     final entries = <({int version, String basename})>[];

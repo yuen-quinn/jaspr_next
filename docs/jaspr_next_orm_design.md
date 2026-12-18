@@ -49,7 +49,7 @@ M4 已完成：
 - PG array（`textArray / bigintArray / uuidArray`）
 - `inet`（读取走 `host(col)`）
 - 范围类型（`int4range / tstzrange`，使用 postgres 包 `Range`）
-- 枚举（存 `name`，自动编解码）
+- 枚举（默认存 `name` 文本列；`@Enumerated(EnumType.native)` 使用 PostgreSQL 原生 enum 类型）
 - 参数类型提示（`Sql(sql, types: ...)`）解决 Range 驱动无法推断的问题
 
 M5 已完成：
@@ -61,7 +61,16 @@ M5 已完成：
 - `Orm.runCli()`：`generate / migrate / status / rollback / reset`
 - `jaspr_next db ...` 命令转发到应用的 `lib/db.dart`
 
-0.1 明确不做（不常用，后续按需再评估）：自定义 `Codec` 注解、CTE / 集合运算、超过四表的 join、JSONB 路径 / 数组 / 全文谓词、索引/约束注解、`update/delete ... returning`、多列 keyset 游标（`cursorPage` 仅支持单主键）、连接池/超时配置与查询日志。
+0.1 明确不做（不常用，后续按需再评估）：自定义 `Codec` 注解、CTE / 集合运算、超过四表的 join、JSONB 路径 / 数组 / 全文谓词、通用索引/约束注解（仅提供 pgvector 的 `@VectorIndex`）、`update/delete ... returning`、多列 keyset 游标（`cursorPage` 仅支持单主键）、连接池/超时配置与查询日志。
+
+向量（pgvector）已完成：
+
+- `Vector` 类型（float32 量化、JSON、文本/二进制解码），`@Column.vector(dimensions:)` / `@Column(type: ColumnType.vector, dimensions:)` → `vector(n)`
+- 距离表达式与排序：`l2DistanceTo`（`<->`）、`cosineDistanceTo`（`<=>`）、`innerProductDistanceTo`（`<#>`）、`l1DistanceTo`（`<+>`），任意表达式支持 `.asc()/.desc()`
+- `@VectorIndex(metric, method: hnsw | ivfflat, m, efConstruction, lists)`，生成 `IndexSpec`；schema 快照与迁移 diff 支持创建/删除/重建索引
+- `orm.sync()` / 迁移自动 `CREATE EXTENSION IF NOT EXISTS vector`，提供 `ctx.ensureVectorExtension()`；维度变更的 `alterColumn` 明确报错
+- 事务内 `setVectorSearchOptions(efSearch, ivfflatProbes)`（`SET LOCAL`）
+- 约束：v1 仅支持 `vector(n)`；HNSW/IVFFlat 向量索引最多 2000 维；暂不包含 `halfvec` / `sparsevec` / `bit`
 
 已补齐（M6 收口）：
 - `ctx.db.transaction`：隔离级别、readOnly、嵌套 `SAVEPOINT`、可重试异常自动重试
@@ -855,7 +864,7 @@ final class PostgresDatabase {
 - `CREATE TABLE`、列类型、NOT NULL、DEFAULT、PK、UNIQUE、CHECK；
 - 索引、复合唯一约束；
 - 外键、`ON DELETE/UPDATE`；
-- Postgres enum 类型（`@Enumerated(EnumType.native)`）。
+- Postgres enum 类型（`@Enumerated(EnumType.native)`，随 `sync` / 迁移自动 `CREATE TYPE` / `DROP TYPE`）。
 
 业务代码不出现 SQL 字符串。
 

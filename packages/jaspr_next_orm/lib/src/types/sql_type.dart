@@ -2,7 +2,69 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:decimal/decimal.dart';
-import 'package:postgres/postgres.dart' show Range, Type;
+import 'package:postgres/postgres.dart' show Range, Type, UndecodedBytes;
+
+import 'vector.dart';
+
+/// Metadata for a native PostgreSQL enum type (`CREATE TYPE ... AS ENUM`).
+final class NativeEnumType {
+  const NativeEnumType(this.name, this.schema, this.values);
+
+  factory NativeEnumType.fromJson(Map<String, Object?> json) => NativeEnumType(
+    json['name'] as String,
+    json['schema'] as String? ?? 'public',
+    [
+      for (final value in (json['values'] as List? ?? const []))
+        value as String,
+    ],
+  );
+
+  final String name;
+  final String schema;
+  final List<String> values;
+
+  String get qualifiedName =>
+      schema.isEmpty || schema == 'public' ? name : '$schema.$name';
+
+  String get sqlName => schema.isEmpty
+      ? _quoteIdentifier(name)
+      : '${_quoteIdentifier(schema)}.${_quoteIdentifier(name)}';
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'schema': schema,
+    'values': values,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is NativeEnumType &&
+      other.name == name &&
+      other.schema == schema &&
+      _listEquals(other.values, values);
+
+  @override
+  int get hashCode => Object.hash(name, schema, Object.hashAll(values));
+
+  @override
+  String toString() => sqlName;
+}
+
+String _quoteIdentifier(String identifier) {
+  if (identifier.contains('"')) {
+    throw ArgumentError.value(identifier, 'identifier', 'contains a quote');
+  }
+  return '"$identifier"';
+}
+
+bool _listEquals(List<String> a, List<String> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
 
 /// A PostgreSQL column type plus its Dart encoding/decoding rules.
 final class SqlType<T> {
@@ -12,6 +74,8 @@ final class SqlType<T> {
     required this.decodeValue,
     this.driverType,
     this.identityEncode = false,
+    this.nativeEnum,
+    this.vectorDimension,
   });
 
   const SqlType.identity(
@@ -19,13 +83,21 @@ final class SqlType<T> {
     this.encodeValue,
     this.decodeValue, {
     this.driverType,
-  }) : identityEncode = true;
+  }) : identityEncode = true,
+       nativeEnum = null,
+       vectorDimension = null;
 
   final String sqlName;
   final Object? Function(T value) encodeValue;
   final T Function(Object? value) decodeValue;
   final Type? driverType;
   final bool identityEncode;
+
+  /// Set when this column uses a native PostgreSQL enum type.
+  final NativeEnumType? nativeEnum;
+
+  /// Set when this column is a pgvector `vector(n)` column.
+  final int? vectorDimension;
 
   static const SqlType<int> bigint = SqlType.identity(
     'bigint',
@@ -125,12 +197,60 @@ final class SqlType<T> {
         : throw FormatException('Cannot decode $value as enum'),
   );
 
+  /// Enum stored in a native PostgreSQL enum type.
+  static SqlType<T> enumNative<T>(
+    NativeEnumType type,
+    String Function(T value) encode,
+    T Function(String value) decode,
+  ) => SqlType._(
+    type.sqlName,
+    encodeValue: (value) => encode(value),
+    decodeValue: (value) {
+      if (value is T) return value;
+      final raw = switch (value) {
+        String v => v,
+        UndecodedBytes bytes => bytes.asString,
+        _ => throw FormatException(
+          'Cannot decode $value as enum ${type.sqlName}',
+        ),
+      };
+      return decode(raw);
+    },
+    nativeEnum: type,
+  );
+
   /// `varchar(length)`.
   static SqlType<String> varchar(int length) {
     if (length <= 0) {
       throw ArgumentError.value(length, 'length', 'must be positive');
     }
     return SqlType.identity('varchar($length)', _idString, _decodeString);
+  }
+
+  /// pgvector `vector(dimension)`.
+  static SqlType<Vector> vector(int dimension) {
+    if (dimension <= 0) {
+      throw ArgumentError.value(dimension, 'dimension', 'must be positive');
+    }
+    if (dimension > 16000) {
+      throw ArgumentError.value(dimension, 'dimension', 'must be <= 16000');
+    }
+    return SqlType<Vector>._(
+      'vector($dimension)',
+      encodeValue: (value) {
+        if (value.dimension != dimension) {
+          throw ArgumentError.value(
+            value.dimension,
+            'value',
+            'expected a $dimension-dimensional vector',
+          );
+        }
+        return value.toSqlLiteral();
+      },
+      decodeValue: (value) =>
+          Vector.decodePostgresValue(value, dimension: dimension),
+      vectorDimension: dimension,
+    );
   }
 
   /// `numeric(precision, scale)`.

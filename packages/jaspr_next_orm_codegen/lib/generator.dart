@@ -12,6 +12,8 @@ import 'package:jaspr_next_orm/orm.dart'
         ColumnType,
         CreatedAt,
         DeletedAt,
+        Enumerated,
+        EnumType,
         Hidden,
         Id,
         IdStrategy,
@@ -23,6 +25,9 @@ import 'package:jaspr_next_orm/orm.dart'
         SnowflakeId,
         Table,
         UpdatedAt,
+        VectorIndex,
+        VectorIndexMethod,
+        VectorMetric,
         Version;
 import 'package:source_gen/source_gen.dart';
 
@@ -45,7 +50,27 @@ typedef _F = ({
   bool version,
   String? defaultValue,
   bool isEnum,
+  int? dimensions,
+  _VectorIndexInfo? vectorIndex,
 });
+
+final class _VectorIndexInfo {
+  const _VectorIndexInfo({
+    this.name,
+    required this.metric,
+    required this.method,
+    required this.m,
+    required this.efConstruction,
+    required this.lists,
+  });
+
+  final String? name;
+  final VectorMetric metric;
+  final VectorIndexMethod method;
+  final int m;
+  final int efConstruction;
+  final int lists;
+}
 
 const _simpleSqlTypes = {
   ColumnType.bigint: 'SqlType.bigint',
@@ -84,6 +109,7 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
   static final _id = _named(Id);
   static final _snowflake = _named(SnowflakeId);
   static final _column = _named(Column);
+  static final _enumerated = _named(Enumerated);
   static final _hidden = _named(Hidden);
   static final _created = _named(CreatedAt);
   static final _updated = _named(UpdatedAt);
@@ -94,6 +120,7 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
   static final _oneToMany = _named(OneToMany);
   static final _oneToOne = _named(OneToOne);
   static final _manyToMany = _named(ManyToMany);
+  static final _vectorIndex = _named(VectorIndex);
 
   @override
   FutureOr<String> generateForAnnotatedElement(
@@ -112,9 +139,10 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
       );
     }
     final className = element.name!;
+    final schema = annotation.peek('schema')?.stringValue ?? 'public';
     final fields = <_F>[
       for (final field in element.fields)
-        if (!field.isStatic) ?_parseField(field),
+        if (!field.isStatic) ?_parseField(field, schema: schema),
     ];
     final relations = _parseRelations(element);
     if (fields.isEmpty) {
@@ -149,7 +177,7 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
     return _generate(
       className: className,
       tableName: annotation.peek('name')?.stringValue ?? _snakeCase(className),
-      schema: annotation.peek('schema')?.stringValue ?? 'public',
+      schema: schema,
       gateway: annotation.peek('gateway')?.stringValue ?? _pluralize(className),
       fields: fields,
       relations: relations,
@@ -157,22 +185,26 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
     );
   }
 
-  _F? _parseField(FieldElement field) {
+  _F? _parseField(FieldElement field, {required String schema}) {
     final idObject = _id.firstAnnotationOfExact(field);
     final snowflakeObject = _snowflake.firstAnnotationOfExact(field);
     final columnObject = _column.firstAnnotationOfExact(field);
+    final enumeratedObject = _enumerated.firstAnnotationOfExact(field);
     final hiddenObject = _hidden.firstAnnotationOfExact(field);
     final createdObject = _created.firstAnnotationOfExact(field);
     final updatedObject = _updated.firstAnnotationOfExact(field);
     final deletedObject = _deleted.firstAnnotationOfExact(field);
     final versionObject = _version.firstAnnotationOfExact(field);
+    final vectorIndexObject = _vectorIndex.firstAnnotationOfExact(field);
     if (idObject == null &&
         snowflakeObject == null &&
         columnObject == null &&
+        enumeratedObject == null &&
         createdObject == null &&
         updatedObject == null &&
         deletedObject == null &&
-        versionObject == null) {
+        versionObject == null &&
+        vectorIndexObject == null) {
       return null;
     }
     final fieldName = field.name;
@@ -182,11 +214,86 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
         : ConstantReader(columnObject);
     final type = field.type;
     final baseType = _baseType(type);
+    final rawColumnType = _columnType(columnReader);
+    final dimensions = columnReader?.peek('dimensions')?.intValue;
+    final ColumnType? columnType;
+    if (baseType == 'Vector') {
+      if (rawColumnType != null && rawColumnType != ColumnType.vector) {
+        throw InvalidGenerationSourceError(
+          'Vector field "$fieldName" must use ColumnType.vector.',
+          element: field,
+        );
+      }
+      if (rawColumnType != ColumnType.vector) {
+        throw InvalidGenerationSourceError(
+          'Vector field "$fieldName" must declare @Column(type: ColumnType.vector, dimensions: n).',
+          element: field,
+        );
+      }
+      if (dimensions == null || dimensions <= 0) {
+        throw InvalidGenerationSourceError(
+          'Vector field "$fieldName" requires a positive dimensions value.',
+          element: field,
+        );
+      }
+      if (dimensions > 16000) {
+        throw InvalidGenerationSourceError(
+          'Vector field "$fieldName" exceeds pgvector\'s 16000 dimension limit.',
+          element: field,
+        );
+      }
+      columnType = ColumnType.vector;
+    } else {
+      if (rawColumnType == ColumnType.vector) {
+        throw InvalidGenerationSourceError(
+          'ColumnType.vector field "$fieldName" must have Dart type Vector.',
+          element: field,
+        );
+      }
+      if (dimensions != null) {
+        throw InvalidGenerationSourceError(
+          'Column dimensions are only supported on Vector fields ("$fieldName").',
+          element: field,
+        );
+      }
+      columnType = rawColumnType;
+    }
+    final vectorIndex = vectorIndexObject == null
+        ? null
+        : _parseVectorIndex(
+            ConstantReader(vectorIndexObject),
+            field: field,
+            fieldName: fieldName,
+            isVector: baseType == 'Vector',
+            dimensions: dimensions,
+          );
     if (versionObject != null && baseType != 'int') {
       throw InvalidGenerationSourceError(
         '@Version field "${field.name}" must be int.',
         element: field,
       );
+    }
+    final enumElement = type.element is EnumElement
+        ? type.element as EnumElement
+        : null;
+    EnumType? enumeratedType;
+    String? enumTypeName;
+    if (enumeratedObject != null) {
+      if (enumElement == null) {
+        throw InvalidGenerationSourceError(
+          '@Enumerated field "${field.name}" must have an enum type.',
+          element: field,
+        );
+      }
+      final reader = ConstantReader(enumeratedObject);
+      final index = _enumIndex(reader, 'type') ?? EnumType.name.index;
+      enumeratedType = index >= 0 && index < EnumType.values.length
+          ? EnumType.values[index]
+          : EnumType.name;
+      final customName = reader.peek('name')?.stringValue;
+      enumTypeName = customName == null || customName.isEmpty
+          ? _snakeCase(enumElement.name!)
+          : customName;
     }
     final primaryKey = idObject != null || snowflakeObject != null;
     final IdStrategy? strategy = !primaryKey
@@ -205,8 +312,11 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
       sqlTypeExpression: _sqlTypeExpression(
         type: type,
         columnReader: columnReader,
-        columnType: _columnType(columnReader),
+        columnType: columnType,
         baseType: baseType,
+        schema: schema,
+        enumeratedType: enumeratedType,
+        enumTypeName: enumTypeName,
       ),
       primaryKey: primaryKey,
       idStrategy: strategy,
@@ -218,6 +328,79 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
       version: versionObject != null,
       defaultValue: _defaultLiteral(columnReader),
       isEnum: type.element is EnumElement,
+      dimensions: dimensions,
+      vectorIndex: vectorIndex,
+    );
+  }
+
+  _VectorIndexInfo _parseVectorIndex(
+    ConstantReader reader, {
+    required FieldElement field,
+    required String fieldName,
+    required bool isVector,
+    required int? dimensions,
+  }) {
+    if (!isVector) {
+      throw InvalidGenerationSourceError(
+        '@VectorIndex can only be used on a Vector column ("$fieldName").',
+        element: field,
+      );
+    }
+    final rawName = reader.peek('name')?.stringValue;
+    final name = rawName == null || rawName.isEmpty ? null : rawName;
+    final metricIndex = _enumIndex(reader, 'metric');
+    final metric =
+        metricIndex != null &&
+            metricIndex >= 0 &&
+            metricIndex < VectorMetric.values.length
+        ? VectorMetric.values[metricIndex]
+        : VectorMetric.l2;
+    final methodIndex = _enumIndex(reader, 'method');
+    final method =
+        methodIndex != null &&
+            methodIndex >= 0 &&
+            methodIndex < VectorIndexMethod.values.length
+        ? VectorIndexMethod.values[methodIndex]
+        : VectorIndexMethod.hnsw;
+    final m = reader.peek('m')?.intValue;
+    final efConstruction = reader.peek('efConstruction')?.intValue;
+    final lists = reader.peek('lists')?.intValue;
+    if (method == VectorIndexMethod.hnsw && lists != null) {
+      throw InvalidGenerationSourceError(
+        '@VectorIndex on "$fieldName": lists is only valid for IVFFlat.',
+        element: field,
+      );
+    }
+    if (method == VectorIndexMethod.ivfflat &&
+        (m != null || efConstruction != null)) {
+      throw InvalidGenerationSourceError(
+        '@VectorIndex on "$fieldName": m/efConstruction are only valid for HNSW.',
+        element: field,
+      );
+    }
+    if (dimensions != null && dimensions > 2000) {
+      throw InvalidGenerationSourceError(
+        '@VectorIndex on "$fieldName": pgvector supports at most 2000 '
+        'dimensions for vector HNSW/IVFFlat indexes (got $dimensions).',
+        element: field,
+      );
+    }
+    final resolvedM = m ?? 16;
+    final resolvedEf = efConstruction ?? 64;
+    final resolvedLists = lists ?? 100;
+    if (resolvedM <= 0 || resolvedEf <= 0 || resolvedLists <= 0) {
+      throw InvalidGenerationSourceError(
+        '@VectorIndex on "$fieldName": index options must be positive.',
+        element: field,
+      );
+    }
+    return _VectorIndexInfo(
+      name: name,
+      metric: metric,
+      method: method,
+      m: resolvedM,
+      efConstruction: resolvedEf,
+      lists: resolvedLists,
     );
   }
 
@@ -326,15 +509,16 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
       );
     }
     final reader = ConstantReader(annotation);
+    final schema = reader.peek('schema')?.stringValue ?? 'public';
     final columns = <_F>[
       for (final field in element.fields)
-        if (!field.isStatic) ?_parseField(field),
+        if (!field.isStatic) ?_parseField(field, schema: schema),
     ];
     final info = _ModelInfo(
       element: element,
       className: className,
       tableName: reader.peek('name')?.stringValue ?? _snakeCase(className),
-      schema: reader.peek('schema')?.stringValue ?? 'public',
+      schema: schema,
       gateway: reader.peek('gateway')?.stringValue ?? _pluralize(className),
       columns: columns,
       relations: _parseRelations(element),
@@ -661,6 +845,30 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
 ${resolved.map((r) => '    cols.${r.rel.fieldName},').join('\n')}
   ];
 ''';
+    final indexEntries = <String>[];
+    for (final field in fields) {
+      final index = field.vectorIndex;
+      if (index == null) continue;
+      final name = index.name ?? '${tableName}_${field.columnName}_idx';
+      indexEntries.add(
+        '    IndexSpec('
+        'name: ${_stringLiteral(name)}, '
+        'column: ${_stringLiteral(field.columnName)}, '
+        'method: VectorIndexMethod.${index.method.name}, '
+        'metric: VectorMetric.${index.metric.name}, '
+        'm: ${index.m}, '
+        'efConstruction: ${index.efConstruction}, '
+        'lists: ${index.lists}),',
+      );
+    }
+    final indexOverride = indexEntries.isEmpty
+        ? ''
+        : '''
+  @override
+  List<IndexSpec> get indexes => [
+${indexEntries.join('\n')}
+  ];
+''';
 
     final lazyMethods = resolved
         .map((r) {
@@ -723,7 +931,7 @@ final class $table extends DbTable<$className, $table, $cols> {
 
   @override
   $table as(String alias) => $table(alias: alias);
-$relationOverride
+$relationOverride$indexOverride
 $find
 
   Future<$className> save($className entity, {bool cascade = false, OrmSession? session}) =>
@@ -749,7 +957,7 @@ ${saveHelpers.trim()}
 
 ${relationHelpers.join('\n')}
 
-${lazyExtension}''');
+$lazyExtension''');
     _writeInsert(b, className, fields.where(_isInsertable).toList());
     _writePatch(b, className, fields.where(_isPatchable).toList());
     _writeJson(b, className, fields);
@@ -854,6 +1062,8 @@ $entries
     } else if (field.baseType == 'Decimal' ||
         field.baseType.startsWith('Range<')) {
       conversion = 'toString()';
+    } else if (field.baseType == 'Vector') {
+      conversion = 'toJson()';
     } else if (field.isEnum) {
       conversion = 'name';
     } else {
@@ -887,6 +1097,9 @@ $entries
     required ConstantReader? columnReader,
     required ColumnType? columnType,
     required String baseType,
+    required String schema,
+    required EnumType? enumeratedType,
+    required String? enumTypeName,
   }) {
     final length = columnReader?.peek('length')?.intValue;
     final precision = columnReader?.peek('precision')?.intValue ?? 18;
@@ -895,10 +1108,24 @@ $entries
       return switch (columnType) {
         ColumnType.varchar => 'SqlType.varchar(${length ?? 255})',
         ColumnType.numeric => 'SqlType.numeric($precision, $scale)',
+        ColumnType.vector =>
+          'SqlType.vector(${columnReader?.peek('dimensions')?.intValue})',
         _ => _simpleSqlTypes[columnType]!,
       };
     }
     if (type.element is EnumElement) {
+      if (enumeratedType == EnumType.native) {
+        final enumElement = type.element as EnumElement;
+        final values = [
+          for (final constant in enumElement.constants) constant.name!,
+        ];
+        final typeName = enumTypeName ?? _snakeCase(enumElement.name!);
+        final valuesLiteral = values.map(_stringLiteral).join(', ');
+        return 'SqlType.enumNative<$baseType>(const NativeEnumType('
+            '${_stringLiteral(typeName)}, ${_stringLiteral(schema)}, '
+            '[$valuesLiteral]), '
+            '(v) => v.name, (s) => $baseType.values.byName(s))';
+      }
       return 'SqlType.enumText<$baseType>((v) => v.name, (s) => $baseType.values.byName(s))';
     }
     if (baseType == 'String') {
@@ -917,6 +1144,9 @@ $entries
     if (value.isDouble) return value.doubleValue.toString();
     return null;
   }
+
+  String _stringLiteral(String value) =>
+      "'${value.replaceAll(r'\', r'\\').replaceAll("'", r"\'")}'";
 
   String _baseType(DartType type) =>
       type.getDisplayString().replaceFirst(RegExp(r'\?$'), '');
