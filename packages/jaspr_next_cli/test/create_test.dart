@@ -66,10 +66,22 @@ void main() {
           'lib/app/api/posts/route.dart',
           'lib/app/api/posts/[id]/route.dart',
           'lib/db.dart',
-          'lib/data.dart',
+          'lib/services/orm_session.dart',
+          'lib/services/post_repo.dart',
+          'lib/services/todo_repo.dart',
           'lib/actions/todos.dart',
-          'lib/components/post_list.dart',
-          'lib/components/todos_view.dart',
+          'lib/features/home/home_loader.dart',
+          'lib/features/home/home_view.dart',
+          'lib/features/about/about_loader.dart',
+          'lib/features/about/about_view.dart',
+          'lib/features/blog/blog_layout.dart',
+          'lib/features/blog/blog_loader.dart',
+          'lib/features/blog/blog_post_loader.dart',
+          'lib/features/blog/blog_post_view.dart',
+          'lib/features/todos/todos_loader.dart',
+          'lib/features/todos/todos_view.dart',
+          'lib/features/boom/boom_loader.dart',
+          'lib/shared/components/post_list.dart',
           'lib/models/post.dart',
           'lib/models/post.g.dart',
           'lib/models/todo.dart',
@@ -177,10 +189,21 @@ void main() {
         final home = File(
           p.join(target, 'lib', 'app', 'page.dart'),
         ).readAsStringSync();
-        expect(home, contains('package:my_app/components/post_list.dart'));
-        expect(home, contains('package:my_app/data.dart'));
-        expect(home, contains('PostRepo'));
-        expect(home, contains('ctx.localizedPath(RoutePaths.todos)'));
+        expect(home, contains('package:my_app/features/home/home_loader.dart'));
+        expect(home, contains('load: loadHomePage'));
+
+        final homeLoader = File(
+          p.join(target, 'lib', 'features', 'home', 'home_loader.dart'),
+        ).readAsStringSync();
+        expect(homeLoader, contains('package:my_app/services/post_repo.dart'));
+        expect(homeLoader, contains('ctx.locals[\'posts\']'));
+        expect(homeLoader, contains('PostRepo'));
+
+        final homeView = File(
+          p.join(target, 'lib', 'features', 'home', 'home_view.dart'),
+        ).readAsStringSync();
+        expect(homeView, contains('package:my_app/shared/components/post_list.dart'));
+        expect(homeView, contains('ctx.localizedPath(RoutePaths.todos)'));
 
         final middleware = File(
           p.join(target, 'lib', 'middleware.dart'),

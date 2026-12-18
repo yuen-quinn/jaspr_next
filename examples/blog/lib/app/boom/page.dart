@@ -1,8 +1,4 @@
+import 'package:blog_example/features/boom/boom_loader.dart';
 import 'package:jaspr_next/server.dart';
 
-final page = PageModule(
-  load: (ctx) async {
-    ctx.meta.title = 'Boom';
-    throw StateError('boom');
-  },
-);
+final page = PageModule(load: loadBoomPage);

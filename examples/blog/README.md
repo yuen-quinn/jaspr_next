@@ -33,10 +33,11 @@ docker run -p 8080:8080 -e DATABASE_URL=postgresql://postgres:postgres@host:5432
 - `lib/middleware.dart` — Next.js-style middleware (`NextRequest` / `NextResponse`, matcher), sibling of `lib/app/`
 - `lib/db.dart` — `Orm` configuration (`DATABASE_URL` via `jaspr_next_env`), cache tags and database CLI entry (`jaspr_next db generate|migrate|rollback|status|reset`)
 - `lib/models/post.dart`, `lib/models/todo.dart` — `@Table` entities + generated `.g.dart`
-- `lib/data.dart` — database-backed repositories
+- `lib/services/` — database-backed repositories (`post_repo.dart`, `todo_repo.dart`, plus `orm_session.dart`)
+- `lib/features/<feature>/` — vertical feature slices: `*_loader.dart` loads data/meta, `*_view.dart` renders from props/providers, and `*_models.dart` holds view models when needed
+- `lib/shared/components/` — cross-feature UI components (`post_list.dart`)
 - `lib/providers.dart` — Riverpod providers; use `requestContextProvider` for request data
 - `lib/actions/todos.dart` — server actions for the todo example
-- `lib/components/` — shared UI components
 - `i18n/en.json`, `i18n/zh.json` — translation catalogs embedded by `jaspr_next codegen` into `.jaspr_next/i18n.g.dart`
 - `bin/server.dart` — jaspr_next server adapter entrypoint
 - `analysis_options.yaml` — lints from `package:lints`
@@ -45,3 +46,27 @@ docker run -p 8080:8080 -e DATABASE_URL=postgresql://postgres:postgres@host:5432
 - `web/styles.tw.css` — Tailwind input
 - `tailwind.config.js` — scans `lib/`, `web/`
 - `Dockerfile` / `.dockerignore` — multi-stage build producing the `server` and `db` executables (built with `--skip-prerender`)
+
+### Responsibility layout
+
+The scaffold already follows a small version of these boundaries:
+
+```
+lib/
+  app/**/page.dart           # PageModule wiring only; delegates to a feature loader
+  app/**/route.dart          # HTTP adapter: parse request -> service -> response
+  features/<feature>/
+    <feature>_loader.dart    # params/query -> services -> view models, meta, redirects
+    <feature>_view.dart      # presentational component fed by props/providers
+    <feature>_models.dart    # feature view models (optional)
+  services/                  # database/domain operations (post_repo.dart, todo_repo.dart)
+  models/                    # jaspr_next_orm entities and generated .g.dart
+  shared/                    # cross-feature UI/utilities (shared/components/post_list.dart)
+  preview/                   # optional static fixtures, referenced only by loaders
+```
+
+Dependency direction: `app` -> `features` -> `services` -> `models`; `shared`
+may be used anywhere; preview/mock data must not be imported directly by views.
+Route files stay as wiring such as `PageModule(load: loadHomePage)`; loaders own
+request parsing, data loading, metadata, redirects and fallbacks, while views
+receive data through props or request-scoped providers.

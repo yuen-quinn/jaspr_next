@@ -28,7 +28,7 @@ dart run jaspr_next_cli dev
 Without `--framework-path` the scaffold uses GitHub git dependencies (`https://github.com/yuen-quinn/jaspr_next.git`, `ref: main`, `path: packages/...`) for the `jaspr_next*` packages. With `--framework-path` it uses local path dependencies for development and also generates `pubspec_overrides.docker.yaml`, which the Dockerfile applies so image builds fetch the same framework commit from the framework repository's git remote and checkout branch instead of the host-only paths. The generated project includes:
 
 - `lib/app/` route tree copied from `examples/blog` (`page.dart`, `layout.dart`, `loading.dart`, `error.dart`, `not_found.dart`, blog/todos routes, `(marketing)/about/page.dart`) and API routes (`api/posts/route.dart`, `api/posts/[id]/route.dart`), plus `lib/middleware.dart` beside it (`NextRequest` / `NextResponse` + matcher)
-- `lib/db.dart` (`Orm` config via `env('DATABASE_URL')` from `jaspr_next_env` + cache tags, and the database CLI entry for `jaspr_next db ...`), `lib/models/post.dart`/`todo.dart` with pre-generated `.g.dart` files, `lib/data.dart` repositories, `lib/actions/todos.dart`, and `.env.example` (copy to `.env`)
+- `lib/db.dart` (`Orm` config via `env('DATABASE_URL')` from `jaspr_next_env` + cache tags, and the database CLI entry for `jaspr_next db ...`), `lib/models/post.dart`/`todo.dart` with pre-generated `.g.dart` files, `lib/services/post_repo.dart` / `todo_repo.dart` repositories, `lib/features/<feature>/{*_loader,*_view}.dart`, `lib/shared/components/`, `lib/actions/todos.dart`, and `.env.example` (copy to `.env`)
 - `lib/providers.dart` with a Riverpod provider reading `requestContextProvider`
 - `jaspr_next_orm` dependency, `jaspr_next_orm_codegen` + `build_runner` dev dependencies, `jaspr_riverpod: ^0.5.0-beta-1`
 - the standard latest Jaspr project files: `analysis_options.yaml` (`package:lints`), `web/favicon.ico`, `web/images/logo.svg`, and `jaspr: mode: server / styles: standalone` in `pubspec.yaml` (latest `jaspr: ^0.24.0-beta.3`, `lints`)
@@ -112,10 +112,38 @@ lib/
     files/[...path]/route.dart # catch-all API route (ApiRouteModule)
   middleware.dart              # MiddlewareModule (sibling of app/, Next.js-style matcher/config)
   actions/todos.dart           # top-level ServerAction variables annotated with @serverAction
-  components/                  # shared app code stays outside the route tree
+  features/                    # optional, one folder per business feature as the app grows
+    blog/
+      blog_loader.dart         # page load: params/query -> services -> view model, meta, redirects
+      blog_view.dart           # presentational component fed by props/view models
+      blog_models.dart         # feature view models (optional)
+  services/                    # data access/domain operations (post_repo.dart, todo_repo.dart)
+  models/                      # jaspr_next_orm entities + generated .g.dart
+  shared/                      # cross-feature UI and utilities (shared/components/post_list.dart)
   db.dart
 web/                           # static assets served at /
 ```
+
+### Responsibility boundaries
+
+Keep `lib/app/` as the routing/HTTP boundary: route files wire a URL to a
+feature loader or call a service, then return a component. As a feature grows,
+split it into `lib/features/<feature>/`:
+
+- `*_loader.dart` handles request parsing, data loading, meta, redirects and
+  fallback decisions; route files can be as small as
+  `PageModule(load: loadXxxPage)`.
+- `*_view.dart` is a presentational component that receives data through
+  constructor arguments; it should not query the database or import mock data.
+- `lib/services/` owns database/domain
+  operations; API routes call services and serialize responses.
+- Keep static preview/mock fixtures out of views and shared components. Put them
+  behind a loader or a dedicated preview module.
+
+The scaffold (`examples/blog`) is intentionally small, so its routes stay
+compact; the generated README explains where to split once a page gains real
+logic. `jaspr_next create` copies `examples/blog`, so update the example and its
+README to update the scaffold defaults.
 
 Every special file exports a top-level variable with a fixed name:
 
@@ -389,7 +417,7 @@ final postsProvider = Provider<List<Post>>((ref) {
   return ctx.get<PostRepo>().latest();
 });
 
-// lib/components/post_list.dart
+// lib/shared/components/post_list.dart
 class PostList extends StatelessComponent {
   const PostList({super.key});
 

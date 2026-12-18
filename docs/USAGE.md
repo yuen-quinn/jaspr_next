@@ -67,7 +67,7 @@ dart run jaspr_next_cli dev
   - `lib/app/` 下的路由树（`page.dart`、`layout.dart`、`loading.dart`、`error.dart`、`not_found.dart`、blog/todos 路由、`(marketing)/about/page.dart`）
   - API 路由 `lib/app/api/posts/route.dart` 与 `lib/app/api/posts/[id]/route.dart`
   - `lib/middleware.dart`：Next.js 风格中间件（`NextResponse.next/redirect`、响应头、cookie、matcher），与 `lib/app/` 同级
-  - `lib/db.dart`（通过 `jaspr_next_env` 的 `env('DATABASE_URL')` 读取配置、缓存标签，同时是 `jaspr_next db ...` 的数据库 CLI 入口）、`lib/models/post.dart` / `todo.dart` + 预生成的 `.g.dart`、`lib/data.dart` 仓库类、`lib/actions/todos.dart`
+  - `lib/db.dart`（通过 `jaspr_next_env` 的 `env('DATABASE_URL')` 读取配置、缓存标签，同时是 `jaspr_next db ...` 的数据库 CLI 入口）、`lib/models/post.dart` / `todo.dart` + 预生成的 `.g.dart`、`lib/services/post_repo.dart` / `todo_repo.dart` 仓库类、`lib/features/<feature>/{*_loader,*_view}.dart`、`lib/shared/components/post_list.dart`、`lib/actions/todos.dart`
   - `lib/providers.dart`：使用 `requestContextProvider` 的 Riverpod provider
   - 依赖 `jaspr_next_env`、`jaspr_next_orm`、`jaspr: ^0.24.0-beta.3`、`jaspr_riverpod: ^0.5.0-beta-1`，开发依赖 `jaspr_next_orm_codegen`、`build_runner`、`lints`
   - 标准 Jaspr 项目文件：`analysis_options.yaml`、`web/favicon.ico`、`web/images/logo.svg`，以及 `pubspec.yaml` 中的 `jaspr: mode: server / styles: standalone`
@@ -137,9 +137,15 @@ lib/
     files/[...path]/route.dart # 捕获所有段的 API 路由
   middleware.dart            # MiddlewareModule（与 app/ 同级，Next.js 风格 matcher/config）
   actions/todos.dart         # 顶层 ServerAction 变量，带 @serverAction 注解
-  components/                # 共享代码与组件放在路由树之外
+  features/                  # 可选：业务变大后按功能纵切（示例骨架很小，页面保持精简）
+    blog/
+      blog_loader.dart       # 页面加载：params/query -> service -> ViewModel、meta、Redirect/NotFound
+      blog_view.dart         # 纯展示组件，只通过 props/ViewModel 接收数据
+      blog_models.dart       # 该 feature 的 ViewModel（可选）
+  services/                  # 数据访问/领域操作（脚手架中 post_repo.dart、todo_repo.dart）
+  models/                    # jaspr_next_orm 实体及生成的 .g.dart
+  shared/                    # 跨 feature 的通用 UI/工具（脚手架中 shared/components/）
   db.dart                    # ORM 配置与数据库 CLI 入口
-  models/
   providers.dart
 web/                         # 静态资源，映射到 /
 bin/server.dart              # 服务器入口（jaspr_next 后端适配器）
@@ -149,6 +155,24 @@ lib/.jaspr_next/             # route_paths.g.dart（路由位于 lib/ 下时，�
 ```
 
 路径模式统一由 `PathPattern` 处理，支持 `[slug]`、`[...rest]`、`:slug`、`:path*`。
+
+### 4.1 职责划分约定
+
+依赖方向：`app` → `features` → `services` → `models`；`shared` 可被任意层引用，预览/示例数据只能通过 loader 或专用预览模块进入页面。
+
+- `lib/app/**/page.dart`：**只做路由接线**。解析 URL/query 后调用 feature 的 `loadXxxPage` 或返回组件；页面变大后不要把查询、数据映射、筛选和预览回退都堆在路由文件里（可以缩成 `PageModule(load: loadXxxPage)`）。
+- `lib/app/**/route.dart`：API 的 HTTP 适配层，只解析参数、调用 service、序列化响应；请求辅助函数放在路由树内的私有文件（如 `lib/app/api/_helpers.dart`）。
+- `lib/features/<feature>/`：按业务功能纵切：
+  - `*_loader.dart`：读取 `ctx.params/query`、调用 service、把数据库行映射为 ViewModel、数据库不可用时回退 preview、设置 `ctx.meta`、处理 `Redirect`/`NotFound`；
+  - `*_view.dart`：纯展示组件，数据只从构造参数传入，不直接调用 service、不直接 import 预览数据；
+  - `*_models.dart`：该页面/功能的 ViewModel；
+  - 预览渲染组件（如聊天答案的预览块）放在 feature 的 `preview/` 子目录，与生产视图区分。
+- `lib/services/`：数据访问与领域操作，一个聚合/上下文一个文件；管理端按 dashboard/catalog/worker/model/user/audit 等上下文继续拆分，公共校验/审计写入提取到 support 文件。
+- `lib/preview/`（可选）：静态预览/演示数据，只有 loader 或 `preview/` 渲染器可以引用；不要放进 `shared/` 或被 `*_view.dart` 直接 import。
+- `lib/models/`：ORM 实体与生成的 `.g.dart`；`models.dart` 只做 barrel 导出，不要放业务逻辑。
+- `lib/shared/`：跨 feature 通用配置、格式化、i18n、图标和组件；不承载某个 feature 的业务数据或 mock。
+
+`jaspr_next create` 直接复制 `examples/blog` 作为脚手架，并继承其 README；示例应用保持精简，实际项目变大时按上述边界拆分即可。
 
 每个特殊文件导出一个固定名称的顶层变量：
 
@@ -623,7 +647,7 @@ final postsProvider = Provider<List<Post>>((ref) {
 ```
 
 ```dart
-// lib/components/post_list.dart
+// lib/shared/components/post_list.dart
 class PostList extends StatelessComponent {
   const PostList({super.key});
 

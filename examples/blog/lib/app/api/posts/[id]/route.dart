@@ -1,4 +1,4 @@
-import 'package:blog_example/data.dart';
+import 'package:blog_example/services/post_repo.dart';
 import 'package:jaspr_next/server.dart';
 
 final route = ApiRouteModule(
