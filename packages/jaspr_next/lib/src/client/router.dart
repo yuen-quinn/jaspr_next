@@ -623,8 +623,16 @@ class DomRouterController extends RouterController {
         navigate(url);
       }).toJS,
     );
-    bridge.setProperty('refresh'.toJS, (refresh).toJS);
-    bridge.setProperty('reset'.toJS, (reset).toJS);
+    void bridgeRefresh() {
+      refresh();
+    }
+
+    void bridgeReset() {
+      reset();
+    }
+
+    bridge.setProperty('refresh'.toJS, bridgeRefresh.toJS);
+    bridge.setProperty('reset'.toJS, bridgeReset.toJS);
     bridge.setProperty(
       'invokeAction'.toJS,
       ((String name, JSAny? args) {
