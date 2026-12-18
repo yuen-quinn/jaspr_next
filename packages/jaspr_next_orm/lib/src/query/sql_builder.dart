@@ -3,7 +3,10 @@ import '../metadata/column_ref.dart';
 import '../metadata/table_metadata.dart';
 import 'expression.dart';
 
-void writeWhereClause(SqlWriter writer, List<void Function(SqlWriter writer)> conditions) {
+void writeWhereClause(
+  SqlWriter writer,
+  List<void Function(SqlWriter writer)> conditions,
+) {
   if (conditions.isEmpty) return;
   writer.write(' WHERE ');
   for (var i = 0; i < conditions.length; i++) {

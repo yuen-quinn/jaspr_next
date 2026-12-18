@@ -31,11 +31,7 @@ final class MigrationContext {
     this.dialect = const PostgresDialect(),
   ]) : allowDestructive = false;
 
-  MigrationContext._(
-    this._executor,
-    this.dialect,
-    this.allowDestructive,
-  );
+  MigrationContext._(this._executor, this.dialect, this.allowDestructive);
 
   factory MigrationContext.internalWithOptions(
     SqlExecutor executor, {
@@ -74,7 +70,11 @@ final class MigrationContext {
     );
   }
 
-  Future<void> addColumn(String table, ColumnSchema column, {String? schema}) => _executor.execute(
+  Future<void> addColumn(
+    String table,
+    ColumnSchema column, {
+    String? schema,
+  }) => _executor.execute(
     'ALTER TABLE ${dialect.qualifiedTable(table, schema ?? 'public')} '
     'ADD COLUMN IF NOT EXISTS ${columnDdl(column, dialect, inlinePrimaryKey: false)}',
   );
@@ -87,7 +87,11 @@ final class MigrationContext {
     );
   }
 
-  Future<void> alterColumn(String table, ColumnSchema column, {String? schema}) async {
+  Future<void> alterColumn(
+    String table,
+    ColumnSchema column, {
+    String? schema,
+  }) async {
     _requireDestructive('alter column "$table"."${column.name}"');
     final target = dialect.qualifiedTable(table, schema ?? 'public');
     final name = dialect.quote(column.name);
@@ -112,7 +116,11 @@ String buildCreateTableSql(TableSchema table, PostgresDialect dialect) {
       '(\n  ${definitions.join(',\n  ')}\n)';
 }
 
-String columnDdl(ColumnSchema column, PostgresDialect dialect, {bool inlinePrimaryKey = true}) {
+String columnDdl(
+  ColumnSchema column,
+  PostgresDialect dialect, {
+  bool inlinePrimaryKey = true,
+}) {
   final parts = [
     dialect.quote(column.name),
     column.sqlType,

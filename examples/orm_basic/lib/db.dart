@@ -17,7 +17,16 @@ final orm = Orm(
       Platform.environment['TEST_DATABASE_URL'] ??
           'postgresql://postgres@127.0.0.1:55432/nj_orm_test?sslmode=disable',
     ),
-    tables: [Users, Posts, Comments, Profiles, Tags, OrderItems, FeatureRecords, RoleRecords],
+    tables: [
+      Users,
+      Posts,
+      Comments,
+      Profiles,
+      Tags,
+      OrderItems,
+      FeatureRecords,
+      RoleRecords,
+    ],
     migrations: generatedMigrations,
     snowflake: const SnowflakeConfig(nodeId: 9),
     debug: true,

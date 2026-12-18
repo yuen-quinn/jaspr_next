@@ -165,14 +165,20 @@ void _copyTemplate(
   required String Function(String package) dependency,
   required String? dockerOverrides,
 }) {
-  for (final entity in templateDir.listSync(recursive: true, followLinks: false)) {
+  for (final entity in templateDir.listSync(
+    recursive: true,
+    followLinks: false,
+  )) {
     if (entity is! File) continue;
     final rel = p.posix.joinAll(
       p.split(p.relative(entity.path, from: templateDir.path)),
     );
     final parts = p.split(rel);
     if (parts.any(_skipDirs.contains)) continue;
-    if (rel == 'pubspec.lock' || rel == '.env' || rel.endsWith('.dill')) continue;
+    if (rel == 'pubspec.lock' || rel == '.env' || rel.endsWith('.dill')) {
+      continue;
+    }
+    if (parts.last.startsWith('main.client.dart.js')) continue;
 
     final destination = File(p.joinAll([target.path, ...parts]));
     destination.parent.createSync(recursive: true);
@@ -189,16 +195,17 @@ void _copyTemplate(
       content = content.replaceFirst(
         'COPY . .\n',
         '# Local --framework-path dependencies point outside the build context;\n'
-        '# use the framework checkout fetched from git for the image build instead.\n'
-        'COPY $_dockerOverridesFile pubspec_overrides.yaml\n\n'
-        'COPY . .\n',
+            '# use the framework checkout fetched from git for the image build instead.\n'
+            'COPY $_dockerOverridesFile pubspec_overrides.yaml\n\n'
+            'COPY . .\n',
       );
     }
     destination.writeAsStringSync(content);
   }
   if (dockerOverrides != null) {
-    File(p.join(target.path, _dockerOverridesFile))
-        .writeAsStringSync(dockerOverrides);
+    File(
+      p.join(target.path, _dockerOverridesFile),
+    ).writeAsStringSync(dockerOverrides);
   }
 }
 
@@ -212,9 +219,7 @@ String _rewritePubspec(
     'description: A jaspr_next application.',
   );
   for (final package in _scaffoldFrameworkPackages) {
-    final pattern = RegExp(
-      '  ${RegExp.escape(package)}:\n    path: [^\n]+',
-    );
+    final pattern = RegExp('  ${RegExp.escape(package)}:\n    path: [^\n]+');
     if (!pattern.hasMatch(result)) {
       throw CodegenException(
         'Template pubspec.yaml is missing the path dependency for $package.',

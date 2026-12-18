@@ -163,6 +163,10 @@ const String clientRuntimeJs = r'''
     });
   }
   function navigate(url, push) {
+    if (window.__jasprNextDart && window.__jasprNextDart.navigate) {
+      window.__jasprNextDart.navigate(url, push);
+      return;
+    }
     var target = new URL(url, location.href);
     if (target.origin !== location.origin) { window.location.href = target.href; return; }
     setLoading(true);
@@ -196,7 +200,14 @@ const String clientRuntimeJs = r'''
   }
 
   document.addEventListener('click', function (e) {
+    if (window.__jasprNextDart) return;
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var reset = e.target && e.target.closest ? e.target.closest('[data-nj-error-reset]') : null;
+    if (reset) {
+      e.preventDefault();
+      navigate(location.href, false);
+      return;
+    }
     var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
     if (!a || (a.target && a.target !== '_self')) return;
     if (a.hasAttribute('download') || a.hasAttribute('data-nj-reload')) return;
@@ -213,6 +224,7 @@ const String clientRuntimeJs = r'''
   });
 
   document.addEventListener('submit', function (e) {
+    if (window.__jasprNextDart) return;
     if (e.defaultPrevented) return;
     var form = e.target;
     if (!form || form.tagName !== 'FORM' || form.hasAttribute('data-nj-reload')) return;
@@ -254,11 +266,63 @@ const String clientRuntimeJs = r'''
       });
   });
 
+  try {
+    var devEl = document.getElementById('nj-dev');
+    if (devEl) {
+      var devVersion = (JSON.parse(devEl.textContent || '{}').version) || '';
+      var devFailed = false;
+      function showDevError(message) {
+        var old = document.getElementById('nj-dev-error');
+        if (old) old.remove();
+        var box = document.createElement('pre');
+        box.id = 'nj-dev-error';
+        box.setAttribute('data-nj-dev-error', '');
+        box.textContent = message;
+        box.style.cssText = 'position:fixed;z-index:100000;left:0;right:0;bottom:0;'
+          + 'max-height:40vh;overflow:auto;margin:0;padding:12px;background:#1b1b1b;'
+          + 'color:#ffb4b4;font:12px/1.5 monospace;border-top:2px solid #d33;';
+        document.body.appendChild(box);
+      }
+      window.addEventListener('error', function (event) {
+        showDevError((event.error && event.error.stack) || event.message || 'Runtime error');
+      });
+      window.addEventListener('unhandledrejection', function (event) {
+        var reason = event.reason;
+        showDevError((reason && reason.stack) || String(reason || 'Unhandled rejection'));
+      });
+      setInterval(function () {
+        fetch('/_nj/dev/version', { cache: 'no-store' })
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .then(function (data) {
+            if (!data) return;
+            if (devFailed || (data.version && devVersion && data.version !== devVersion)) {
+              window.location.reload();
+              return;
+            }
+            devFailed = false;
+            devVersion = data.version || devVersion;
+          })
+          .catch(function () { devFailed = true; });
+      }, 1000);
+    }
+  } catch (_) {}
+
   window.addEventListener('popstate', function () { window.location.reload(); });
   window.jasprNext = {
-    navigate: function (url) { navigate(new URL(url, location.href).href, true); },
-    refresh: function () { return navigate(location.href, false); },
+    navigate: function (url) {
+      if (window.__jasprNextDart && window.__jasprNextDart.navigate) return window.__jasprNextDart.navigate(url, true);
+      navigate(new URL(url, location.href).href, true);
+    },
+    refresh: function () {
+      if (window.__jasprNextDart && window.__jasprNextDart.refresh) return window.__jasprNextDart.refresh();
+      return navigate(location.href, false);
+    },
+    reset: function () {
+      if (window.__jasprNextDart && window.__jasprNextDart.reset) return window.__jasprNextDart.reset();
+      return navigate(location.href, false);
+    },
     invokeAction: function (name, args) {
+      if (window.__jasprNextDart && window.__jasprNextDart.invokeAction) return window.__jasprNextDart.invokeAction(name, args || {});
       return postAction(actionEndpoint(name), JSON.stringify(args || {}), 'application/json').then(function (data) {
         if (data && typeof data.redirect === 'string' && data.redirect) navigate(data.redirect, true);
         return data ? data.result : null;

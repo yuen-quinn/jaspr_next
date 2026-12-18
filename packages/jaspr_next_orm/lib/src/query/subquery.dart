@@ -41,5 +41,7 @@ extension ColumnSubquery<T> on ColumnRef<T> {
       InSubqueryExpr<T>(this, subquery, negated: true);
 }
 
-Expr<bool> exists(QuerySpec<dynamic> subquery) => ExistsExpr(subquery, negated: false);
-Expr<bool> notExists(QuerySpec<dynamic> subquery) => ExistsExpr(subquery, negated: true);
+Expr<bool> exists(QuerySpec<dynamic> subquery) =>
+    ExistsExpr(subquery, negated: false);
+Expr<bool> notExists(QuerySpec<dynamic> subquery) =>
+    ExistsExpr(subquery, negated: true);

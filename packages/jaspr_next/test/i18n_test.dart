@@ -65,7 +65,11 @@ Future<_Res> _send(
       body: body,
     ),
   );
-  return _Res(response.statusCode, response.headersAll, await response.readAsString());
+  return _Res(
+    response.statusCode,
+    response.headersAll,
+    await response.readAsString(),
+  );
 }
 
 RouteManifest _manifest({List<PageRouteDef>? pages}) => RouteManifest(
@@ -89,12 +93,18 @@ RouteManifest _manifest({List<PageRouteDef>? pages}) => RouteManifest(
               ctx.meta.title = ctx.t('nav.about');
               return div([
                 h1([Component.text(ctx.t('nav.about'))]),
-                p([Component.text(ctx.t('greeting', {'name': 'Alex'}))]),
+                p([
+                  Component.text(ctx.t('greeting', {'name': 'Alex'})),
+                ]),
                 p([Component.text(ctx.t('fallbackOnly'))]),
                 p([Component.text(ctx.t('missing.key'))]),
                 p([Component.text('locale=${ctx.locale}')]),
                 p([Component.text('href=${ctx.localizedPath('/about')}')]),
-                p([Component.text('switch=${ctx.localeSwitchUrl(ctx.locale == 'en' ? 'zh' : 'en')}')]),
+                p([
+                  Component.text(
+                    'switch=${ctx.localeSwitchUrl(ctx.locale == 'en' ? 'zh' : 'en')}',
+                  ),
+                ]),
               ]);
             },
           ),
@@ -112,15 +122,15 @@ RouteManifest _manifest({List<PageRouteDef>? pages}) => RouteManifest(
     ApiRouteDef(
       path: '/api/hello',
       module: ApiRouteModule(
-        get: (req) async => ApiResponse.json({
-          'locale': req.locale,
-          'message': req.t('api'),
-        }),
+        get: (req) async =>
+            ApiResponse.json({'locale': req.locale, 'message': req.t('api')}),
       ),
     ),
   ],
   globalNotFound: NotFoundModule(
-    (ctx) => div([h1([Component.text(ctx.t('notFound'))])]),
+    (ctx) => div([
+      h1([Component.text(ctx.t('notFound'))]),
+    ]),
   ),
 );
 
@@ -199,63 +209,73 @@ void main() {
   });
 
   group('locale routing', () {
-    test('asNeeded serves default unprefixed and prefixed other locales', () async {
-      final handler = _handler();
-      final en = await _send(handler, 'GET', '/about');
-      expect(en.statusCode, 200);
-      expect(en.bodyText, contains('About'));
-      expect(en.bodyText, contains('Hello, Alex!'));
-      expect(en.bodyText, contains('English fallback'));
-      expect(en.bodyText, contains('href=/about'));
-      expect(en.bodyText, contains('switch=/_nj/locale/zh?next=%2Fabout'));
-      expect(en.bodyText, contains('<html lang="en"'));
+    test(
+      'asNeeded serves default unprefixed and prefixed other locales',
+      () async {
+        final handler = _handler();
+        final en = await _send(handler, 'GET', '/about');
+        expect(en.statusCode, 200);
+        expect(en.bodyText, contains('About'));
+        expect(en.bodyText, contains('Hello, Alex!'));
+        expect(en.bodyText, contains('English fallback'));
+        expect(en.bodyText, contains('href=/about'));
+        expect(en.bodyText, contains('switch=/_nj/locale/zh?next=%2Fabout'));
+        expect(en.bodyText, contains('<html lang="en"'));
 
-      final zh = await _send(handler, 'GET', '/zh/about');
-      expect(zh.statusCode, 200);
-      expect(zh.bodyText, contains('关于'));
-      expect(zh.bodyText, contains('你好，Alex！'));
-      expect(zh.bodyText, contains('href=/zh/about'));
-      expect(zh.bodyText, contains('switch=/_nj/locale/en?next=%2Fabout'));
-      expect(zh.bodyText, contains('<html lang="zh"'));
-      expect(zh.bodyText, contains('locale=zh'));
-      expect(zh.header('set-cookie'), contains('NJ_LOCALE=zh'));
-    });
+        final zh = await _send(handler, 'GET', '/zh/about');
+        expect(zh.statusCode, 200);
+        expect(zh.bodyText, contains('关于'));
+        expect(zh.bodyText, contains('你好，Alex！'));
+        expect(zh.bodyText, contains('href=/zh/about'));
+        expect(zh.bodyText, contains('switch=/_nj/locale/en?next=%2Fabout'));
+        expect(zh.bodyText, contains('<html lang="zh"'));
+        expect(zh.bodyText, contains('locale=zh'));
+        expect(zh.header('set-cookie'), contains('NJ_LOCALE=zh'));
+      },
+    );
 
-    test('asNeeded switch link updates the cookie and switches back to default', () async {
-      final handler = _handler();
-      final switchToZh = await _send(handler, 'GET', '/_nj/locale/zh?next=/about');
-      expect(switchToZh.statusCode, 303);
-      expect(switchToZh.header('location'), '/zh/about');
-      expect(switchToZh.header('set-cookie'), contains('NJ_LOCALE=zh'));
+    test(
+      'asNeeded switch link updates the cookie and switches back to default',
+      () async {
+        final handler = _handler();
+        final switchToZh = await _send(
+          handler,
+          'GET',
+          '/_nj/locale/zh?next=/about',
+        );
+        expect(switchToZh.statusCode, 303);
+        expect(switchToZh.header('location'), '/zh/about');
+        expect(switchToZh.header('set-cookie'), contains('NJ_LOCALE=zh'));
 
-      final zh = await _send(
-        handler,
-        'GET',
-        '/zh/about',
-        headers: {'cookie': 'NJ_LOCALE=zh'},
-      );
-      expect(zh.bodyText, contains('switch=/_nj/locale/en?next=%2Fabout'));
+        final zh = await _send(
+          handler,
+          'GET',
+          '/zh/about',
+          headers: {'cookie': 'NJ_LOCALE=zh'},
+        );
+        expect(zh.bodyText, contains('switch=/_nj/locale/en?next=%2Fabout'));
 
-      final switchToEn = await _send(
-        handler,
-        'GET',
-        '/_nj/locale/en?next=/about',
-        headers: {'cookie': 'NJ_LOCALE=zh'},
-      );
-      expect(switchToEn.statusCode, 303);
-      expect(switchToEn.header('location'), '/about');
-      expect(switchToEn.header('set-cookie'), contains('NJ_LOCALE=en'));
+        final switchToEn = await _send(
+          handler,
+          'GET',
+          '/_nj/locale/en?next=/about',
+          headers: {'cookie': 'NJ_LOCALE=zh'},
+        );
+        expect(switchToEn.statusCode, 303);
+        expect(switchToEn.header('location'), '/about');
+        expect(switchToEn.header('set-cookie'), contains('NJ_LOCALE=en'));
 
-      final en = await _send(
-        handler,
-        'GET',
-        '/about',
-        headers: {'cookie': 'NJ_LOCALE=en'},
-      );
-      expect(en.statusCode, 200);
-      expect(en.bodyText, contains('About'));
-      expect(en.bodyText, isNot(contains('关于')));
-    });
+        final en = await _send(
+          handler,
+          'GET',
+          '/about',
+          headers: {'cookie': 'NJ_LOCALE=en'},
+        );
+        expect(en.statusCode, 200);
+        expect(en.bodyText, contains('About'));
+        expect(en.bodyText, isNot(contains('关于')));
+      },
+    );
 
     test('default locale prefix redirects away in asNeeded', () async {
       final handler = _handler();
@@ -298,41 +318,51 @@ void main() {
       expect(response.bodyText, contains('About'));
     });
 
-    test('always prefixes every locale and redirects unprefixed pages', () async {
-      final handler = _handler(i18n: _i18n(prefix: LocalePrefix.always));
-      final root = await _send(handler, 'GET', '/');
-      expect(root.statusCode, 308);
-      expect(root.header('location'), '/en');
+    test(
+      'always prefixes every locale and redirects unprefixed pages',
+      () async {
+        final handler = _handler(i18n: _i18n(prefix: LocalePrefix.always));
+        final root = await _send(handler, 'GET', '/');
+        expect(root.statusCode, 308);
+        expect(root.header('location'), '/en');
 
-      final en = await _send(handler, 'GET', '/en/about');
-      expect(en.statusCode, 200);
-      expect(en.bodyText, contains('About'));
-      final zh = await _send(handler, 'GET', '/zh/about');
-      expect(zh.statusCode, 200);
-      expect(zh.bodyText, contains('关于'));
-    });
+        final en = await _send(handler, 'GET', '/en/about');
+        expect(en.statusCode, 200);
+        expect(en.bodyText, contains('About'));
+        final zh = await _send(handler, 'GET', '/zh/about');
+        expect(zh.statusCode, 200);
+        expect(zh.bodyText, contains('关于'));
+      },
+    );
 
-    test('never mode resolves locale from cookie and switches via endpoint', () async {
-      final handler = _handler(i18n: _i18n(prefix: LocalePrefix.never));
-      final zh = await _send(
-        handler,
-        'GET',
-        '/about',
-        headers: {'cookie': 'NJ_LOCALE=zh'},
-      );
-      expect(zh.statusCode, 200);
-      expect(zh.bodyText, contains('关于'));
-      expect(zh.bodyText, contains('switch=/_nj/locale/en?next=%2Fabout'));
+    test(
+      'never mode resolves locale from cookie and switches via endpoint',
+      () async {
+        final handler = _handler(i18n: _i18n(prefix: LocalePrefix.never));
+        final zh = await _send(
+          handler,
+          'GET',
+          '/about',
+          headers: {'cookie': 'NJ_LOCALE=zh'},
+        );
+        expect(zh.statusCode, 200);
+        expect(zh.bodyText, contains('关于'));
+        expect(zh.bodyText, contains('switch=/_nj/locale/en?next=%2Fabout'));
 
-      final switchResponse = await _send(handler, 'GET', '/_nj/locale/zh?next=/about');
-      expect(switchResponse.statusCode, 303);
-      expect(switchResponse.header('location'), '/about');
-      expect(switchResponse.header('set-cookie'), contains('NJ_LOCALE=zh'));
+        final switchResponse = await _send(
+          handler,
+          'GET',
+          '/_nj/locale/zh?next=/about',
+        );
+        expect(switchResponse.statusCode, 303);
+        expect(switchResponse.header('location'), '/about');
+        expect(switchResponse.header('set-cookie'), contains('NJ_LOCALE=zh'));
 
-      final prefixed = await _send(handler, 'GET', '/zh/about');
-      expect(prefixed.statusCode, 308);
-      expect(prefixed.header('location'), '/about');
-    });
+        final prefixed = await _send(handler, 'GET', '/zh/about');
+        expect(prefixed.statusCode, 308);
+        expect(prefixed.header('location'), '/about');
+      },
+    );
 
     test('API routes are not localized and expose locale/t', () async {
       final handler = _handler();
@@ -360,21 +390,24 @@ void main() {
       expect(zh.bodyText, contains('<html lang="zh"'));
     });
 
-    test('route cache isolates locales and revalidatePath clears all', () async {
-      final handler = _handler();
-      final en = await _send(handler, 'GET', '/about');
-      final zh = await _send(handler, 'GET', '/zh/about');
-      expect(en.bodyText, contains('About'));
-      expect(zh.bodyText, contains('关于'));
+    test(
+      'route cache isolates locales and revalidatePath clears all',
+      () async {
+        final handler = _handler();
+        final en = await _send(handler, 'GET', '/about');
+        final zh = await _send(handler, 'GET', '/zh/about');
+        expect(en.bodyText, contains('About'));
+        expect(zh.bodyText, contains('关于'));
 
-      final againEn = await _send(handler, 'GET', '/about');
-      expect(againEn.bodyText, contains('About'));
-      expect(againEn.bodyText, isNot(contains('关于')));
+        final againEn = await _send(handler, 'GET', '/about');
+        expect(againEn.bodyText, contains('About'));
+        expect(againEn.bodyText, isNot(contains('关于')));
 
-      revalidatePath('/about');
-      final afterZh = await _send(handler, 'GET', '/zh/about');
-      expect(afterZh.bodyText, contains('关于'));
-    });
+        revalidatePath('/about');
+        final afterZh = await _send(handler, 'GET', '/zh/about');
+        expect(afterZh.bodyText, contains('关于'));
+      },
+    );
 
     test('soft navigation returns localized fragment and lang/dir', () async {
       final handler = _handler();
@@ -384,7 +417,9 @@ void main() {
         '/zh/about',
         headers: {
           'x-jasprnext-nav': '1',
-          'x-jasprnext-segments': Uri.encodeComponent(jsonEncode(['layout:', 'page:about'])),
+          'x-jasprnext-segments': Uri.encodeComponent(
+            jsonEncode(['layout:', 'page:about']),
+          ),
         },
       );
       expect(response.statusCode, 200);
@@ -400,8 +435,12 @@ void main() {
         locales: const ['en', 'ar'],
         defaultLocale: 'en',
         messages: const {
-          'en': {'nav': {'home': 'Home'}},
-          'ar': {'nav': {'home': 'الصفحة الرئيسية'}},
+          'en': {
+            'nav': {'home': 'Home'},
+          },
+          'ar': {
+            'nav': {'home': 'الصفحة الرئيسية'},
+          },
         },
       );
       final handler = _handler(i18n: i18n);
@@ -417,7 +456,9 @@ void main() {
           webDir: _noWeb,
           prerenderDir: _noPrerender,
           i18n: _i18n(),
-          redirects: const [RedirectRule(from: '/old', to: '/about', permanent: true)],
+          redirects: const [
+            RedirectRule(from: '/old', to: '/about', permanent: true),
+          ],
         ),
         manifest: _manifest(),
       );
@@ -433,13 +474,13 @@ void main() {
 
     test('actions resolve locale from referer and translate', () async {
       final action = ServerAction('localeAction', (ctx, args) async {
-        return {'locale': ctx.locale, 'message': ctx.t('greeting', {'name': 'Fan'})};
+        return {
+          'locale': ctx.locale,
+          'message': ctx.t('greeting', {'name': 'Fan'}),
+        };
       });
       final handler = _handler(
-        manifest: RouteManifest(
-          pages: _manifest().pages,
-          actions: [action],
-        ),
+        manifest: RouteManifest(pages: _manifest().pages, actions: [action]),
       );
       final response = await _send(
         handler,
@@ -456,58 +497,61 @@ void main() {
       expect(response.json()['result'], {'locale': 'zh', 'message': '你好，Fan！'});
     });
 
-    test('prerenders every locale and invalidates all locale variants', () async {
-      final dir = Directory.systemTemp.createTempSync('nj_i18n_prerender_');
-      addTearDown(() {
-        if (dir.existsSync()) dir.deleteSync(recursive: true);
-      });
-      final manifest = _manifest(
-        pages: [
-          PageRouteDef(
-            path: '/about',
-            page: PageModule(
-              prerender: const PrerenderConfig(tags: {'about'}),
-              load: (ctx) => div([Component.text(ctx.t('nav.about'))]),
+    test(
+      'prerenders every locale and invalidates all locale variants',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('nj_i18n_prerender_');
+        addTearDown(() {
+          if (dir.existsSync()) dir.deleteSync(recursive: true);
+        });
+        final manifest = _manifest(
+          pages: [
+            PageRouteDef(
+              path: '/about',
+              page: PageModule(
+                prerender: const PrerenderConfig(tags: {'about'}),
+                load: (ctx) => div([Component.text(ctx.t('nav.about'))]),
+              ),
             ),
-          ),
-        ],
-      );
-      final config = JasprNextConfig(
-        appDir: 'app',
-        webDir: _noWeb,
-        prerenderDir: dir.path,
-        i18n: _i18n(),
-      );
-      final count = await prerenderApp(
-        config: config,
-        manifest: manifest,
-        outputDir: dir.path,
-      );
-      expect(count, 2);
-      expect(File('${dir.path}/about.html').existsSync(), isTrue);
-      expect(File('${dir.path}/zh/about.html').existsSync(), isTrue);
-      final raw = jsonDecode(
-        File('${dir.path}/_manifest.json').readAsStringSync(),
-      ) as Map<String, dynamic>;
-      final entries = raw['entries'] as List;
-      expect(entries.map((e) => (e as Map)['locale']).toSet(), {'en', 'zh'});
+          ],
+        );
+        final config = JasprNextConfig(
+          appDir: 'app',
+          webDir: _noWeb,
+          prerenderDir: dir.path,
+          i18n: _i18n(),
+        );
+        final count = await prerenderApp(
+          config: config,
+          manifest: manifest,
+          outputDir: dir.path,
+        );
+        expect(count, 2);
+        expect(File('${dir.path}/about.html').existsSync(), isTrue);
+        expect(File('${dir.path}/zh/about.html').existsSync(), isTrue);
+        final raw = jsonDecode(
+          File('${dir.path}/_manifest.json').readAsStringSync(),
+        ) as Map<String, dynamic>;
+        final entries = raw['entries'] as List;
+        expect(entries.map((e) => (e as Map)['locale']).toSet(), {'en', 'zh'});
 
-      final handler = _handler(
-        manifest: manifest,
-        enablePrerender: true,
-        prerenderDir: dir.path,
-      );
-      final en = await _send(handler, 'GET', '/about');
-      expect(en.header('x-jasprnext-prerender'), 'HIT');
-      expect(en.bodyText, contains('About'));
-      final zh = await _send(handler, 'GET', '/zh/about');
-      expect(zh.header('x-jasprnext-prerender'), 'HIT');
-      expect(zh.bodyText, contains('关于'));
+        final handler = _handler(
+          manifest: manifest,
+          enablePrerender: true,
+          prerenderDir: dir.path,
+        );
+        final en = await _send(handler, 'GET', '/about');
+        expect(en.header('x-jasprnext-prerender'), 'HIT');
+        expect(en.bodyText, contains('About'));
+        final zh = await _send(handler, 'GET', '/zh/about');
+        expect(zh.header('x-jasprnext-prerender'), 'HIT');
+        expect(zh.bodyText, contains('关于'));
 
-      markPrerenderPathInvalidated('/about');
-      final stale = await _send(handler, 'GET', '/zh/about');
-      expect(stale.header('x-jasprnext-prerender'), 'STALE');
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    });
+        markPrerenderPathInvalidated('/about');
+        final stale = await _send(handler, 'GET', '/zh/about');
+        expect(stale.header('x-jasprnext-prerender'), 'STALE');
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      },
+    );
   });
 }

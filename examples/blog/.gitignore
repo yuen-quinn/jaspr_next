@@ -7,3 +7,6 @@ web/styles.css
 .env
 .env.*
 !.env.example
+
+# Generated client bundle
+web/main.client.dart.js*

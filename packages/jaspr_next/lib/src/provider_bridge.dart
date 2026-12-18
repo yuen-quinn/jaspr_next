@@ -7,11 +7,15 @@ import 'i18n.dart';
 
 /// Provider exposing the current request inside the render-time [ProviderScope].
 final requestContextProvider = Provider<RequestContext>((ref) {
-  throw StateError('requestContextProvider is only available while rendering a jaspr_next page.');
+  throw StateError(
+    'requestContextProvider is only available while rendering a jaspr_next page.',
+  );
 });
 
 /// Locale resolved for the current request.
-final localeProvider = Provider<String>((ref) => ref.watch(requestContextProvider).locale);
+final localeProvider = Provider<String>(
+  (ref) => ref.watch(requestContextProvider).locale,
+);
 
 /// Translation lookup for the current request locale.
 final translationsProvider = Provider<Translations>(
@@ -21,17 +25,18 @@ final translationsProvider = Provider<Translations>(
 /// Builder for extra Riverpod overrides applied to the request-scoped scope.
 typedef ProviderOverridesBuilder = List<Override> Function(RequestContext ctx);
 
-List<Override> _scopedOverrides(RequestContext context, List<Override> overrides) => [
-  requestContextProvider.overrideWithValue(context),
-  ...overrides,
-];
+List<Override> _scopedOverrides(
+  RequestContext context,
+  List<Override> overrides,
+) => [requestContextProvider.overrideWithValue(context), ...overrides];
 
 /// Wraps [body] in a request-scoped [ProviderScope].
 Component wrapWithProviderScope(
   Component body, {
   required RequestContext context,
   List<Override> overrides = const [],
-}) => ProviderScope(overrides: _scopedOverrides(context, overrides), child: body);
+}) =>
+    ProviderScope(overrides: _scopedOverrides(context, overrides), child: body);
 
 /// Creates a standalone [ProviderContainer] bound to [context].
 ProviderContainer createRequestProviderContainer(

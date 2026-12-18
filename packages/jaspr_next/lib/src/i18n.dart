@@ -56,10 +56,18 @@ class I18nConfig {
       throw ArgumentError.value(locales, 'locales', 'must not be empty');
     }
     if (locales.any((locale) => locale.trim().isEmpty)) {
-      throw ArgumentError.value(locales, 'locales', 'must not contain empty locales');
+      throw ArgumentError.value(
+        locales,
+        'locales',
+        'must not contain empty locales',
+      );
     }
     if (locales.toSet().length != locales.length) {
-      throw ArgumentError.value(locales, 'locales', 'must not contain duplicates');
+      throw ArgumentError.value(
+        locales,
+        'locales',
+        'must not contain duplicates',
+      );
     }
     if (!locales.contains(defaultLocale)) {
       throw ArgumentError.value(
@@ -86,15 +94,15 @@ class Translations {
     this.messages = const {},
     this.fallback = const {},
     this.debug = false,
-    Set<String>? warned,
-  }) : _warned = warned;
+    this._warned,
+  });
 
   /// Looks up [key] and interpolates `{name}` placeholders from [params].
   ///
   /// Falls back to [defaultLocale], then returns [key] itself.
   String t(String key, [Map<String, Object?> params = const {}]) {
     var value = messages[key];
-    if (value == null) value = fallback[key];
+    value ??= fallback[key];
     if (value == null) {
       if (debug && (_warned?.add('$locale:$key') ?? true)) {
         // ignore: avoid_print
@@ -111,7 +119,8 @@ class Translations {
   }
 
   /// Alias so `ctx.translations('nav.home')` works.
-  String call(String key, [Map<String, Object?> params = const {}]) => t(key, params);
+  String call(String key, [Map<String, Object?> params = const {}]) =>
+      t(key, params);
 }
 
 final Set<String> _registeredLocales = {};
@@ -149,8 +158,7 @@ class I18nRuntime {
   static Map<String, Map<String, String>> _flattenCatalogs(
     Map<String, Map<String, Object?>> catalogs,
   ) => {
-    for (final entry in catalogs.entries)
-      entry.key: _flattenMap(entry.value),
+    for (final entry in catalogs.entries) entry.key: _flattenMap(entry.value),
   };
 
   static Map<String, String> _flattenMap(Map<String, Object?> map) {
@@ -160,10 +168,7 @@ class I18nRuntime {
         final key = prefix.isEmpty ? entry.key : '$prefix.${entry.key}';
         final value = entry.value;
         if (value is Map) {
-          visit(
-            {for (final e in value.entries) '${e.key}': e.value},
-            key,
-          );
+          visit({for (final e in value.entries) '${e.key}': e.value}, key);
         } else if (value != null) {
           result[key] = '$value';
         }
@@ -243,7 +248,9 @@ class I18nRuntime {
   }
 
   /// Splits a path into a locale prefix and canonical path segments.
-  ({String? locale, List<String> segments}) splitLocaleSegments(List<String> segments) {
+  ({String? locale, List<String> segments}) splitLocaleSegments(
+    List<String> segments,
+  ) {
     if (segments.isEmpty) return (locale: null, segments: segments);
     final locale = matchLocale(segments.first);
     if (locale == null) return (locale: null, segments: segments);
@@ -301,7 +308,9 @@ class I18nRuntime {
         if (hadPrefix && explicitLocale == config.defaultLocale) {
           return withQuery(localizePath(canonicalPath, config.defaultLocale));
         }
-        if (!hadPrefix && config.localeDetection && detectedLocale != config.defaultLocale) {
+        if (!hadPrefix &&
+            config.localeDetection &&
+            detectedLocale != config.defaultLocale) {
           return withQuery(localizePath(canonicalPath, detectedLocale));
         }
         return null;
@@ -311,14 +320,15 @@ class I18nRuntime {
     }
   }
 
-  Translations translationsFor(String locale, {bool debug = false}) => Translations(
-    locale: locale,
-    defaultLocale: config.defaultLocale,
-    messages: _messages[locale] ?? const {},
-    fallback: _fallback,
-    debug: debug,
-    warned: _warned,
-  );
+  Translations translationsFor(String locale, {bool debug = false}) =>
+      Translations(
+        locale: locale,
+        defaultLocale: config.defaultLocale,
+        messages: _messages[locale] ?? const {},
+        fallback: _fallback,
+        debug: debug,
+        warned: _warned,
+      );
 
   String directionFor(String locale) {
     final lower = locale.toLowerCase();

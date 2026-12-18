@@ -64,7 +64,14 @@ Future<int> prerenderApp({
         final concretePath = i18n == null || locale == null
             ? canonicalPath
             : i18n.localizePath(canonicalPath, locale);
-        final response = await handler(Request('GET', Uri.parse('http://localhost$concretePath')));
+        final partial = prerender.partial && config.streaming;
+        final response = await handler(
+          Request(
+            'GET',
+            Uri.parse('http://localhost$concretePath'),
+            headers: {if (partial) 'x-jasprnext-ppr-capture': '1'},
+          ),
+        );
         final builder = BytesBuilder(copy: false);
         await for (final chunk in response.read()) {
           builder.add(chunk);
@@ -88,10 +95,48 @@ Future<int> prerenderApp({
             tags: prerender.tags,
             generatedAt: DateTime.now().toUtc(),
             locale: locale,
+            partial: partial,
           ),
         );
         count++;
       }
+    }
+  }
+  // Pages Router static generation (`getStaticPaths` + `getStaticProps`).
+  for (final def in manifest.pagesRoutes) {
+    final loadPaths = def.page.getStaticPaths;
+    if (loadPaths == null) continue;
+    final paths = await Future.sync(loadPaths);
+    final pattern = PathPattern(def.path);
+    for (final params in paths.paths) {
+      final concretePath = pattern.build(params);
+      final response = await handler(
+        Request('GET', Uri.parse('http://localhost$concretePath')),
+      );
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in response.read()) {
+        builder.add(chunk);
+      }
+      final bytes = builder.takeBytes();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw StateError(
+          'Pages prerender of $concretePath failed with status ${response.statusCode}.',
+        );
+      }
+      final file = prerenderFileForPath(concretePath);
+      final target = File(p.join(outDir.path, file));
+      await target.parent.create(recursive: true);
+      await target.writeAsBytes(bytes, flush: true);
+      entries.add(
+        PrerenderEntry(
+          path: concretePath,
+          file: file,
+          pattern: def.path,
+          tags: const {'pages'},
+          generatedAt: DateTime.now().toUtc(),
+        ),
+      );
+      count++;
     }
   }
   if (entries.isNotEmpty) {

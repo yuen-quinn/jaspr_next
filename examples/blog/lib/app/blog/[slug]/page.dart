@@ -1,4 +1,5 @@
 import 'package:blog_example/.jaspr_next/route_paths.g.dart';
+import 'package:blog_example/components/router_probe.dart';
 import 'package:blog_example/data/posts.dart';
 import 'package:blog_example/models/post.dart';
 import 'package:jaspr_next/server.dart';
@@ -40,6 +41,7 @@ class BlogPostPage extends StatelessComponent {
           Component.text(t.t('blog.back')),
         ], href: ctx.localizedPath(RoutePaths.blog)),
       ]),
+      const RouterProbe(),
     ]);
   }
 }

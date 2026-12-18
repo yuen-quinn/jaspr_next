@@ -9,7 +9,11 @@ Future<bool> runTailwindBuild(String root, {bool verbose = true}) async {
   final webDir = Directory(p.join(root, 'web'));
   if (!webDir.existsSync()) return true;
   final twFiles =
-      webDir.listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.tw.css')).toList()
+      webDir
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.tw.css'))
+          .toList()
         ..sort((a, b) => a.path.compareTo(b.path));
   if (twFiles.isEmpty) return true;
 
@@ -26,7 +30,10 @@ Future<bool> runTailwindBuild(String root, {bool verbose = true}) async {
   for (final input in twFiles) {
     final relative = p.relative(input.path, from: webDir.path);
     final target = File(
-      p.join(webDir.path, '${relative.substring(0, relative.length - '.tw.css'.length)}.css'),
+      p.join(
+        webDir.path,
+        '${relative.substring(0, relative.length - '.tw.css'.length)}.css',
+      ),
     );
     final result = await Process.run(
       'tailwindcss',
@@ -47,19 +54,30 @@ Future<bool> runTailwindBuild(String root, {bool verbose = true}) async {
       runInShell: true,
     );
     if (result.exitCode != 0) {
-      stderr.writeln('$_skip tailwindcss failed for ${p.relative(input.path, from: root)}:');
-      if (result.stdout.toString().trim().isNotEmpty) stderr.writeln(result.stdout);
-      if (result.stderr.toString().trim().isNotEmpty) stderr.writeln(result.stderr);
+      stderr.writeln(
+        '$_skip tailwindcss failed for ${p.relative(input.path, from: root)}:',
+      );
+      if (result.stdout.toString().trim().isNotEmpty) {
+        stderr.writeln(result.stdout);
+      }
+      if (result.stderr.toString().trim().isNotEmpty) {
+        stderr.writeln(result.stderr);
+      }
       return false;
     }
   }
-  if (verbose) stdout.writeln('$_skip Compiled ${twFiles.length} Tailwind stylesheet(s).');
+  if (verbose) {
+    stdout.writeln('$_skip Compiled ${twFiles.length} Tailwind stylesheet(s).');
+  }
   return true;
 }
 
 Future<bool> _hasTailwindCli() async {
   try {
-    return (await Process.run('tailwindcss', ['--help'], runInShell: true)).exitCode == 0;
+    return (await Process.run('tailwindcss', [
+          '--help',
+        ], runInShell: true)).exitCode ==
+        0;
   } catch (_) {
     return false;
   }

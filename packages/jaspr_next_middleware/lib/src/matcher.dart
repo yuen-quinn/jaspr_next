@@ -42,7 +42,11 @@ class MiddlewareMatcher {
   final List<MiddlewareCondition> has;
   final List<MiddlewareCondition> missing;
 
-  const MiddlewareMatcher(this.source, {this.has = const [], this.missing = const []});
+  const MiddlewareMatcher(
+    this.source, {
+    this.has = const [],
+    this.missing = const [],
+  });
 }
 
 /// Matcher configuration for [MiddlewareModule].
@@ -99,7 +103,9 @@ class MiddlewareMatcherSet {
         'MiddlewareModule accepts either "matcher" or "config", not both.',
       );
     }
-    return MiddlewareMatcherSet.compile(module.config?.matcher ?? module.matcher);
+    return MiddlewareMatcherSet.compile(
+      module.config?.matcher ?? module.matcher,
+    );
   }
 
   /// Compiles a raw matcher value (string, iterable of strings /
@@ -130,10 +136,9 @@ class MiddlewareMatcherSet {
         'them, got ${raw.runtimeType}.',
       );
     }
-    return MiddlewareMatcherSet._(
-      [for (final entry in entries) _CompiledMiddlewareMatcher.compile(entry)],
-      false,
-    );
+    return MiddlewareMatcherSet._([
+      for (final entry in entries) _CompiledMiddlewareMatcher.compile(entry),
+    ], false);
   }
 
   /// Whether this set matches every request.
@@ -163,8 +168,14 @@ class _CompiledMiddlewareMatcher {
   factory _CompiledMiddlewareMatcher.compile(MiddlewareMatcher matcher) =>
       _CompiledMiddlewareMatcher(
         compileMiddlewarePathPattern(matcher.source),
-        [for (final condition in matcher.has) _CompiledCondition.compile(condition)],
-        [for (final condition in matcher.missing) _CompiledCondition.compile(condition)],
+        [
+          for (final condition in matcher.has)
+            _CompiledCondition.compile(condition),
+        ],
+        [
+          for (final condition in matcher.missing)
+            _CompiledCondition.compile(condition),
+        ],
       );
 
   bool matches(String pathname, NextRequest request) {
@@ -231,7 +242,9 @@ class _CompiledCondition {
         return values.any(_pattern.hasMatch);
       case 'host':
         final uriHost = request.nextUrl.hostname;
-        final host = uriHost.isNotEmpty ? uriHost : (request.headers.get('host') ?? '');
+        final host = uriHost.isNotEmpty
+            ? uriHost
+            : (request.headers.get('host') ?? '');
         if (host.isEmpty) return false;
         return _pattern?.hasMatch(host) ?? true;
       default:
@@ -260,7 +273,9 @@ RegExp compileMiddlewarePathPattern(String source) {
             continue;
           }
           if (param.modifier == '+') {
-            buffer.write(param.pattern == '[^/]+' ? '/.+' : '/(?:${param.pattern})+');
+            buffer.write(
+              param.pattern == '[^/]+' ? '/.+' : '/(?:${param.pattern})+',
+            );
             i = param.end;
             continue;
           }
@@ -348,7 +363,10 @@ bool _isParamNameChar(int code) =>
     (code >= 48 && code <= 57) ||
     code == 95;
 
-({String pattern, String? modifier, int end})? _parseParam(String source, int start) {
+({String pattern, String? modifier, int end})? _parseParam(
+  String source,
+  int start,
+) {
   if (start >= source.length || source[start] != ':') return null;
   var index = start + 1;
   final nameStart = index;

@@ -8,7 +8,8 @@ enum RelationKind { manyToOne, oneToMany, oneToOne, manyToMany }
 ///
 /// The callbacks use `Object?` so the runtime can operate on relations without
 /// knowing the concrete entity types; generated code supplies typed closures.
-final class RelationRef<Parent, Child, ChildCols> implements RelationSelectionLike {
+final class RelationRef<Parent, Child, ChildCols>
+    implements RelationSelectionLike {
   RelationRef({
     required this.name,
     required this.kind,
@@ -62,17 +63,21 @@ final class RelationRef<Parent, Child, ChildCols> implements RelationSelectionLi
   final Object? Function(Object? parent, Object? value) attachValue;
   final Object? Function(Object? parent, Object? key)? setSourceForeignKey;
   final Object? Function(Object? child, Object? key)? setTargetForeignKey;
-  final Future<Object?> Function(Object? child, {bool cascade, Object? session})?
+  final Future<Object?> Function(
+    Object? child, {
+    bool cascade,
+    Object? session,
+  })?
   targetSave;
 
   bool get sourceHoldsForeignKey =>
-      kind == RelationKind.manyToOne || (kind == RelationKind.oneToOne && !isInverse);
+      kind == RelationKind.manyToOne ||
+      (kind == RelationKind.oneToOne && !isInverse);
 
   /// Loads this relation lazily for [parent] (to-one returns a single entity or
   /// null; to-many returns a list).
-  Future<Object?> load(Object? parent, {Object? session}) => throw UnsupportedError(
-    'Relation loading is implemented by OrmSession.',
-  );
+  Future<Object?> load(Object? parent, {Object? session}) =>
+      throw UnsupportedError('Relation loading is implemented by OrmSession.');
 
   /// Nested include specification for this relation.
   RelationSelection<ChildCols> include(
@@ -84,8 +89,13 @@ final class RelationRef<Parent, Child, ChildCols> implements RelationSelectionLi
   );
 
   /// Filters the included relation with a child predicate.
-  RelationSelection<ChildCols> where(Expr<bool> Function(ChildCols cols) build) =>
-      RelationSelection<ChildCols>(this, children: const [], filter: build(childCols()));
+  RelationSelection<ChildCols> where(
+    Expr<bool> Function(ChildCols cols) build,
+  ) => RelationSelection<ChildCols>(
+    this,
+    children: const [],
+    filter: build(childCols()),
+  );
 
   /// `EXISTS` over the related rows.
   Expr<bool> any(Expr<bool> Function(ChildCols cols) build) =>
@@ -110,11 +120,7 @@ final class RelationRef<Parent, Child, ChildCols> implements RelationSelectionLi
 
 /// One node in an include tree.
 final class RelationSelection<ChildCols> implements RelationSelectionLike {
-  RelationSelection(
-    this.relation, {
-    this.children = const [],
-    this.filter,
-  });
+  RelationSelection(this.relation, {this.children = const [], this.filter});
 
   final RelationRef<dynamic, dynamic, ChildCols> relation;
   final List<RelationSelection<dynamic>> children;
@@ -128,12 +134,13 @@ final class RelationSelection<ChildCols> implements RelationSelectionLike {
     filter: filter,
   );
 
-  RelationSelection<ChildCols> where(Expr<bool> Function(ChildCols cols) build) =>
-      RelationSelection<ChildCols>(
-        relation,
-        children: children,
-        filter: build(relation.childCols()),
-      );
+  RelationSelection<ChildCols> where(
+    Expr<bool> Function(ChildCols cols) build,
+  ) => RelationSelection<ChildCols>(
+    relation,
+    children: children,
+    filter: build(relation.childCols()),
+  );
 
   @override
   RelationSelection<ChildCols> asSelection() => this;
@@ -144,7 +151,11 @@ abstract interface class RelationSelectionLike {
 }
 
 final class _RelationExistsExpr<ChildCols> extends BaseExpr<bool> {
-  const _RelationExistsExpr(this.ref, this.childCondition, {required this.negated});
+  const _RelationExistsExpr(
+    this.ref,
+    this.childCondition, {
+    required this.negated,
+  });
 
   final RelationRef<dynamic, dynamic, ChildCols> ref;
   final Expr<bool> childCondition;

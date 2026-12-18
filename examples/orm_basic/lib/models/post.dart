@@ -44,6 +44,10 @@ class Post {
   @OneToMany(mappedBy: 'post')
   final List<Comment> comments;
 
-  @ManyToMany(through: 'post_tags', sourceColumn: 'post_id', targetColumn: 'tag_id')
+  @ManyToMany(
+    through: 'post_tags',
+    sourceColumn: 'post_id',
+    targetColumn: 'tag_id',
+  )
   final List<Tag> tags;
 }

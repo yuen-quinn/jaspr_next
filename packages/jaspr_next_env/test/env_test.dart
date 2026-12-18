@@ -32,7 +32,8 @@ UNQUOTED_HASH=value#not-comment # real comment
     });
 
     test('parses single and double quoted values, escapes and multiline', () {
-      final parsed = parseDotenv(r'''
+      final parsed = parseDotenv(
+        r'''
 SINGLE='literal $VAR \n not expanded'
 DOUBLE="line1\nline2\t\"quoted\""
 ESCAPED_DOLLAR="cost \$5 and $VAR"
@@ -41,7 +42,9 @@ second"
 SINGLE_MULTILINE='first
 second $VAR'
 BOM=﻿ignored?
-'''.replaceFirst('BOM=﻿ignored?', ''));
+'''
+            .replaceFirst('BOM=﻿ignored?', ''),
+      );
       expect(parsed['SINGLE'], r'literal $VAR \n not expanded');
       expect(parsed['DOUBLE'], 'line1\nline2\t"quoted"');
       expect(parsed['ESCAPED_DOLLAR'], r'cost $5 and ');
@@ -122,10 +125,7 @@ LITERAL=${not valid}
     });
 
     test('can disable expansion', () {
-      final parsed = parseDotenv(
-        'A=\$B\nB="literal \$B"',
-        expand: false,
-      );
+      final parsed = parseDotenv('A=\$B\nB="literal \$B"', expand: false);
       expect(parsed['A'], r'$B');
       expect(parsed['B'], r'literal $B');
     });
@@ -193,7 +193,10 @@ LITERAL=${not valid}
         '.env.production',
         '.env',
       ]);
-      expect(loaded.fileValues.keys, unorderedEquals(['A', 'B', 'C', 'D', 'E']));
+      expect(
+        loaded.fileValues.keys,
+        unorderedEquals(['A', 'B', 'C', 'D', 'E']),
+      );
     });
 
     test('process environment overrides every file', () {
@@ -255,11 +258,7 @@ LITERAL=${not valid}
 
     test('installs as Env.current by default and supports env helpers', () {
       write('.env', 'DATABASE_URL=postgres://db\nEMPTY=');
-      final loaded = loadEnvConfig(
-        temp.path,
-        dev: true,
-        processEnv: const {},
-      );
+      final loaded = loadEnvConfig(temp.path, dev: true, processEnv: const {});
       expect(Env.current, same(loaded));
       expect(env('DATABASE_URL'), 'postgres://db');
       expect(env('MISSING', defaultValue: 'fallback'), 'fallback');

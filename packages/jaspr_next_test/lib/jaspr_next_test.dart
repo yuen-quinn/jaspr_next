@@ -23,7 +23,9 @@ class TestResponse {
       final pair = value.split(';').first;
       final index = pair.indexOf('=');
       if (index > 0) {
-        result[pair.substring(0, index).trim()] = pair.substring(index + 1).trim();
+        result[pair.substring(0, index).trim()] = pair
+            .substring(index + 1)
+            .trim();
       }
     }
     return result;

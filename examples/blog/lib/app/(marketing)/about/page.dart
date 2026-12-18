@@ -1,3 +1,5 @@
+import 'package:blog_example/components/counter.dart';
+import 'package:blog_example/components/router_probe.dart';
 import 'package:jaspr_next/server.dart';
 
 final page = PageModule(
@@ -19,6 +21,8 @@ class AboutPage extends StatelessComponent {
         Component.text(t.t('about.title')),
       ]),
       p(classes: 'mt-3 text-slate-600', [Component.text(t.t('about.body'))]),
+      const Counter(initial: 1),
+      const RouterProbe(),
     ]);
   }
 }

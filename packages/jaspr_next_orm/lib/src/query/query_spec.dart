@@ -12,7 +12,6 @@ abstract interface class QuerySpec<R> {
   R mapRow(Map<String, Object?> row);
 }
 
-
 /// Join query surface used by joined UPDATE/DELETE statements.
 abstract interface class JoinMutableQuery {
   TableMetadata get targetTable;

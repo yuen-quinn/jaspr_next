@@ -41,7 +41,11 @@ void main() {
     for (final entry in cases.entries) {
       final mapped = mapOrmErrorToHttp(entry.key);
       expect(mapped, isNotNull, reason: entry.key.runtimeType.toString());
-      expect(mapped!.status, entry.value, reason: entry.key.runtimeType.toString());
+      expect(
+        mapped!.status,
+        entry.value,
+        reason: entry.key.runtimeType.toString(),
+      );
       expect(mapped.message, isNotEmpty);
     }
     expect(mapOrmErrorToHttp(StateError('nope')), isNull);
@@ -56,7 +60,8 @@ void main() {
     );
     final base = JasprNextConfig(
       services: (_) => {String: 'app-service'},
-      errorMapper: (error) => error is StateError ? const HttpException(418, 'teapot') : null,
+      errorMapper: (error) =>
+          error is StateError ? const HttpException(418, 'teapot') : null,
     );
     final configured = orm.configure(base);
     final ctx = RequestContext(
@@ -72,6 +77,9 @@ void main() {
     expect(services[OrmSession], same(active));
     expect(services[String], 'app-service');
     expect(configured.errorMapper!(StateError('x'))?.status, 418);
-    expect(configured.errorMapper!(const OrmUniqueViolation('dup'))?.status, 409);
+    expect(
+      configured.errorMapper!(const OrmUniqueViolation('dup'))?.status,
+      409,
+    );
   });
 }

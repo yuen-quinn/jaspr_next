@@ -97,9 +97,13 @@ final class Orm {
         throw StateError('Duplicate table metadata for "$qualified".');
       }
       if (table.schema != null && table.schema!.isNotEmpty) {
-        await driver.execute('CREATE SCHEMA IF NOT EXISTS ${_dialect.quote(table.schema!)}');
+        await driver.execute(
+          'CREATE SCHEMA IF NOT EXISTS ${_dialect.quote(table.schema!)}',
+        );
       }
-      await driver.execute(buildCreateTableSql(TableSchema.fromMetadata(table), _dialect));
+      await driver.execute(
+        buildCreateTableSql(TableSchema.fromMetadata(table), _dialect),
+      );
       final rows = await driver.query(
         'SELECT column_name FROM information_schema.columns '
         r'WHERE table_schema = $1 AND table_name = $2',
@@ -117,7 +121,8 @@ final class Orm {
     }
   }
 
-  String get _migrationTableSql => _dialect.qualifiedTable(_migrationTable, 'public');
+  String get _migrationTableSql =>
+      _dialect.qualifiedTable(_migrationTable, 'public');
   static const int _migrationLockKey = 0x6e6a5f6f726d;
 
   Future<T> _withMigrationLock<T>(
@@ -165,7 +170,8 @@ final class Orm {
     bool dryRun = false,
     bool allowDestructive = false,
   }) async {
-    final migrations = [...config.migrations]..sort((a, b) => a.version.compareTo(b.version));
+    final migrations = [...config.migrations]
+      ..sort((a, b) => a.version.compareTo(b.version));
     return _withMigrationLock((conn) async {
       await _ensureMigrationTable(conn);
       final appliedMap = await _appliedMigrations(conn);
@@ -194,7 +200,8 @@ final class Orm {
       if (dryRun) {
         for (final migration in pending) {
           stdout.writeln(
-            '[dry-run] pending migration ${migration.version} ${migration.name}'.trim(),
+            '[dry-run] pending migration ${migration.version} ${migration.name}'
+                .trim(),
           );
         }
         return pending;
@@ -209,7 +216,11 @@ final class Orm {
             tx,
             allowDestructive: allowDestructive,
           );
-          final session = OrmSession.internal(this, executor: tx, inTransaction: true);
+          final session = OrmSession.internal(
+            this,
+            executor: tx,
+            inTransaction: true,
+          );
           await session.run(() => migration.up(ctx));
           await tx.execute(
             'INSERT INTO $_migrationTableSql ("version", "name", "checksum") '
@@ -243,13 +254,19 @@ final class Orm {
             'Cannot roll back version $version: migration code is missing.',
           );
         }
-        stdout.writeln('Rolling back migration $version ${migration.name}'.trim());
+        stdout.writeln(
+          'Rolling back migration $version ${migration.name}'.trim(),
+        );
         await conn.transaction((tx) async {
           final ctx = MigrationContext.internalWithOptions(
             tx,
             allowDestructive: allowDestructive,
           );
-          final session = OrmSession.internal(this, executor: tx, inTransaction: true);
+          final session = OrmSession.internal(
+            this,
+            executor: tx,
+            inTransaction: true,
+          );
           await session.run(() => migration.down(ctx));
           await tx.execute(
             'DELETE FROM $_migrationTableSql WHERE "version" = \$1',
@@ -262,7 +279,8 @@ final class Orm {
     });
   }
 
-  Future<({List<int> applied, List<Migration> pending})> migrationStatus() async {
+  Future<({List<int> applied, List<Migration> pending})>
+  migrationStatus() async {
     return _withMigrationLock((conn) async {
       await _ensureMigrationTable(conn);
       final applied = (await _appliedMigrations(conn)).keys.toSet();
@@ -293,7 +311,9 @@ final class Orm {
     final snapshot = File(snapshotFile);
     final previous = snapshot.existsSync()
         ? SchemaSnapshot.fromJson(
-            Map<String, Object?>.from(jsonDecode(await snapshot.readAsString()) as Map),
+            Map<String, Object?>.from(
+              jsonDecode(await snapshot.readAsString()) as Map,
+            ),
           )
         : const SchemaSnapshot(tables: {});
     final up = <String>[], down = <String>[];
@@ -302,7 +322,8 @@ final class Orm {
       down.insert(0, downLine);
     }
 
-    final currentTables = current.tables.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    final currentTables = current.tables.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
     final previousTables = previous.tables.entries.toList()
       ..sort((a, b) => a.key.compareTo(b.key));
     for (final entry in currentTables) {
@@ -317,14 +338,21 @@ final class Orm {
       for (final column in table.columns) {
         final before = oldColumns[column.name];
         if (before == null) {
-          add(_addColumnCall(table, column), _dropColumnCall(table, column.name));
-        } else if (before.sqlType != column.sqlType || before.nullable != column.nullable) {
+          add(
+            _addColumnCall(table, column),
+            _dropColumnCall(table, column.name),
+          );
+        } else if (before.sqlType != column.sqlType ||
+            before.nullable != column.nullable) {
           add(_alterColumnCall(table, column), _alterColumnCall(table, before));
         }
       }
       for (final column in old.columns) {
         if (!newColumns.containsKey(column.name)) {
-          add(_dropColumnCall(table, column.name), _addColumnCall(table, column));
+          add(
+            _dropColumnCall(table, column.name),
+            _addColumnCall(table, column),
+          );
         }
       }
     }
@@ -334,7 +362,9 @@ final class Orm {
     }
 
     snapshot.parent.createSync(recursive: true);
-    await snapshot.writeAsString(const JsonEncoder.withIndent('  ').convert(current.toJson()));
+    await snapshot.writeAsString(
+      const JsonEncoder.withIndent('  ').convert(current.toJson()),
+    );
     if (up.isEmpty) return null;
 
     final dir = Directory(outDir)..createSync(recursive: true);
@@ -414,7 +444,8 @@ final class Orm {
       source.writeln('  const Migration${entry.version}(),');
     }
     source.writeln('];');
-    await File(p.join(p.dirname(outDir), 'migrations.g.dart')).writeAsString(source.toString());
+    await File(p.join(p.dirname(outDir), 'migrations.g.dart'))
+        .writeAsString(source.toString());
   }
 
   /// Small CLI used by `lib/db.dart` / `jaspr_next db`.
@@ -435,7 +466,9 @@ final class Orm {
     if (command == 'generate') {
       final path = await generateMigrations();
       stdout.writeln(
-        path == null ? '[orm] schema unchanged; no migration written' : '[orm] wrote $path',
+        path == null
+            ? '[orm] schema unchanged; no migration written'
+            : '[orm] wrote $path',
       );
       return 0;
     }
@@ -482,7 +515,9 @@ final class Orm {
         return opened(() async {
           final status = await migrationStatus();
           stdout.writeln('[orm] applied: ${status.applied}');
-          stdout.writeln('[orm] pending: ${status.pending.map((m) => m.version).toList()}');
+          stdout.writeln(
+            '[orm] pending: ${status.pending.map((m) => m.version).toList()}',
+          );
         });
       case 'reset':
         return opened(() async {

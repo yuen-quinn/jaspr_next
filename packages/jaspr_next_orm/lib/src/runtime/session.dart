@@ -22,11 +22,10 @@ import 'orm.dart';
 final class OrmSession {
   OrmSession.internal(
     this.orm, {
-    SqlExecutor? executor,
+    this._executor,
     this.readOnly = false,
-    bool inTransaction = false,
-  }) : _executor = executor,
-       _inTransaction = inTransaction;
+    this._inTransaction = false,
+  });
 
   final Orm orm;
   final SqlExecutor? _executor;
@@ -50,29 +49,30 @@ final class OrmSession {
     bool retry = false,
     int maxAttempts = 3,
   }) async {
-    if (_inTransaction) return _savepointTransaction(action, readOnly: readOnly);
+    if (_inTransaction) {
+      return _savepointTransaction(action, readOnly: readOnly);
+    }
     final effectiveReadOnly = this.readOnly || readOnly;
     final attempts = retry ? (maxAttempts < 1 ? 1 : maxAttempts) : 1;
     Object? lastError;
     StackTrace? lastStack;
     for (var attempt = 0; attempt < attempts; attempt++) {
       try {
-        final result = await orm.driver.transaction<
-          ({T value, Set<TableMetadata> writes})
-        >(
-          (executor) async {
-            final tx = OrmSession.internal(
-              orm,
-              executor: executor,
+        final result = await orm.driver
+            .transaction<({T value, Set<TableMetadata> writes})>(
+              (executor) async {
+                final tx = OrmSession.internal(
+                  orm,
+                  executor: executor,
+                  readOnly: effectiveReadOnly,
+                  inTransaction: true,
+                );
+                final value = await tx.run(() => action(tx));
+                return (value: value, writes: {...tx._writtenTables});
+              },
+              isolation: isolation,
               readOnly: effectiveReadOnly,
-              inTransaction: true,
             );
-            final value = await tx.run(() => action(tx));
-            return (value: value, writes: {...tx._writtenTables});
-          },
-          isolation: isolation,
-          readOnly: effectiveReadOnly,
-        );
         _invalidateTables(result.writes);
         return result.value;
       } on OrmSerializationFailure catch (error, stack) {
@@ -158,10 +158,8 @@ final class OrmSession {
   }
 
   /// Runs [body] with this session installed in the current Zone.
-  Future<T> run<T>(FutureOr<T> Function() body) => runZoned(
-    () async => await body(),
-    zoneValues: {#njOrmSession: this},
-  );
+  Future<T> run<T>(FutureOr<T> Function() body) =>
+      runZoned(() async => await body(), zoneValues: {#njOrmSession: this});
 
   PostgresDialect get dialect => const PostgresDialect();
 
@@ -169,7 +167,12 @@ final class OrmSession {
     if (readOnly) throw const OrmReadOnlyError();
   }
 
-  void _requireWhere(bool hasWhere, bool allowAll, String table, String action) {
+  void _requireWhere(
+    bool hasWhere,
+    bool allowAll,
+    String table,
+    String action,
+  ) {
     if (!hasWhere && !allowAll) {
       throw StateError(
         'Refusing to $action every row of "$table" without a '
@@ -178,14 +181,21 @@ final class OrmSession {
     }
   }
 
-  Future<List<R>> fetch<R>(QuerySpec<R> query) async =>
-      [for (final row in await fetchRows(query)) query.mapRow(row)];
+  Future<List<R>> fetch<R>(QuerySpec<R> query) async => [
+    for (final row in await fetchRows(query)) query.mapRow(row),
+  ];
 
-  Future<List<Map<String, Object?>>> _query(SqlWriter writer) =>
-      executor.query(writer.toString(), writer.parameters, writer.parameterTypes);
+  Future<List<Map<String, Object?>>> _query(SqlWriter writer) => executor.query(
+    writer.toString(),
+    writer.parameters,
+    writer.parameterTypes,
+  );
 
-  Future<int> _execute(SqlWriter writer) =>
-      executor.execute(writer.toString(), writer.parameters, writer.parameterTypes);
+  Future<int> _execute(SqlWriter writer) => executor.execute(
+    writer.toString(),
+    writer.parameters,
+    writer.parameterTypes,
+  );
 
   Future<List<Map<String, Object?>>> fetchRows(QuerySpec<dynamic> query) {
     final writer = _writer(tableAliases: query.tableAliases);
@@ -200,7 +210,11 @@ final class OrmSession {
     return value is int ? value : (value as num).toInt();
   }
 
-  String _assignment(SqlWriter writer, ColumnRef<dynamic> column, Object? value) =>
+  String _assignment(
+    SqlWriter writer,
+    ColumnRef<dynamic> column,
+    Object? value,
+  ) =>
       '${dialect.quote(column.name)} = '
       '${writer.addParameter(column.encodeValue(value), type: column.sqlType.driverType)}';
 
@@ -209,7 +223,12 @@ final class OrmSession {
     PatchDto<dynamic> values,
   ) async {
     _ensureWritable();
-    _requireWhere(query.whereExpr != null, query.allowAllMutation, query.table.name, 'update');
+    _requireWhere(
+      query.whereExpr != null,
+      query.allowAllMutation,
+      query.table.name,
+      'update',
+    );
     final raw = Map<String, Object?>.from(values.toRow());
     final writer = _writer(tableAliases: query.tableAliases);
     final sets = <String>[];
@@ -253,7 +272,10 @@ final class OrmSession {
     return affected;
   }
 
-  Future<int> updateDynamicQuery(DynamicQuery query, PatchDto<dynamic> values) async {
+  Future<int> updateDynamicQuery(
+    DynamicQuery query,
+    PatchDto<dynamic> values,
+  ) async {
     _ensureWritable();
     _requireWhere(
       query.whereExpr != null,
@@ -307,7 +329,12 @@ final class OrmSession {
     Query<R, C, Cols> query,
   ) async {
     _ensureWritable();
-    _requireWhere(query.whereExpr != null, query.allowAllMutation, query.table.name, 'delete');
+    _requireWhere(
+      query.whereExpr != null,
+      query.allowAllMutation,
+      query.table.name,
+      'delete',
+    );
     final writer = _writer(tableAliases: query.tableAliases);
     final target =
         '${dialect.qualifiedTable(query.table.name, query.table.schema)} '
@@ -349,10 +376,18 @@ final class OrmSession {
     writer.write(')');
   }
 
-  Future<int> updateJoinQuery(JoinMutableQuery query, PatchDto<dynamic> values) async {
+  Future<int> updateJoinQuery(
+    JoinMutableQuery query,
+    PatchDto<dynamic> values,
+  ) async {
     _ensureWritable();
     final target = query.targetTable;
-    _requireWhere(query.whereExpr != null, query.allowAllMutation, target.name, 'update');
+    _requireWhere(
+      query.whereExpr != null,
+      query.allowAllMutation,
+      target.name,
+      'update',
+    );
     final raw = Map<String, Object?>.from(values.toRow());
     final writer = _writer(tableAliases: query.tableAliases);
     final sets = <String>[];
@@ -406,7 +441,12 @@ final class OrmSession {
   Future<int> deleteJoinQuery(JoinMutableQuery query) async {
     _ensureWritable();
     final target = query.targetTable;
-    _requireWhere(query.whereExpr != null, query.allowAllMutation, target.name, 'delete');
+    _requireWhere(
+      query.whereExpr != null,
+      query.allowAllMutation,
+      target.name,
+      'delete',
+    );
     final writer = _writer(tableAliases: query.tableAliases);
     final deletedAt = target.deletedAtColumn;
     if (deletedAt != null && !query.hardDeleteMode) {
@@ -483,7 +523,9 @@ final class OrmSession {
       for (final parent in parents)
         () {
           final values = grouped[ref.sourceValue(parent)] ?? const <Object?>[];
-          final value = ref.isMany ? values : (values.isEmpty ? null : values.first);
+          final value = ref.isMany
+              ? values
+              : (values.isEmpty ? null : values.first);
           return ref.attachValue(parent, value);
         }(),
     ];
@@ -500,7 +542,10 @@ final class OrmSession {
       if (key != null) sourceKeys.add(key);
     }
     if (sourceKeys.isEmpty) {
-      return [for (final parent in parents) ref.attachValue(parent, const <Object?>[])];
+      return [
+        for (final parent in parents)
+          ref.attachValue(parent, const <Object?>[]),
+      ];
     }
     final (schema, table) = _splitRelationTable(ref.through!);
     final sourceCol = ref.throughSourceColumn!;
@@ -523,9 +568,16 @@ final class OrmSession {
       targetIds.add(tgt);
     }
     if (targetIds.isEmpty) {
-      return [for (final parent in parents) ref.attachValue(parent, const <Object?>[])];
+      return [
+        for (final parent in parents)
+          ref.attachValue(parent, const <Object?>[]),
+      ];
     }
-    final targetRows = await _queryRelated(ref, targetIds.toList(), selection.filter);
+    final targetRows = await _queryRelated(
+      ref,
+      targetIds.toList(),
+      selection.filter,
+    );
     var attachedTargets = targetRows;
     if (selection.children.isNotEmpty && targetRows.isNotEmpty) {
       attachedTargets = await attachIncludes(targetRows, selection.children);
@@ -557,8 +609,12 @@ final class OrmSession {
     }
     final query = table.dynamicAll();
     final condition = column.inListDynamic(keys);
-    query.whereExpr = filter == null ? condition : combineAnd(condition, filter);
-    return [for (final row in await query.toList(session: this)) row as Object?];
+    query.whereExpr = filter == null
+        ? condition
+        : combineAnd(condition, filter);
+    return [
+      for (final row in await query.toList(session: this)) row as Object?,
+    ];
   }
 
   Future<List<Object?>> loadRelationMany(
@@ -632,8 +688,11 @@ final class OrmSession {
       final value = pkValues.single;
       final strategy =
           column.idStrategy ??
-          (column.autoIncrement ? IdStrategy.autoIncrement : IdStrategy.snowflake);
-      if ((strategy == IdStrategy.snowflake || strategy == IdStrategy.autoIncrement) &&
+          (column.autoIncrement
+              ? IdStrategy.autoIncrement
+              : IdStrategy.snowflake);
+      if ((strategy == IdStrategy.snowflake ||
+              strategy == IdStrategy.autoIncrement) &&
           value is num &&
           value == 0) {
         maybeNew = true;
@@ -674,7 +733,8 @@ final class OrmSession {
             final related = ref.readValue(working);
             if (related == null) continue;
             final parentKey = ref.sourceValue(saved);
-            final prepared = ref.setTargetForeignKey?.call(related, parentKey) ?? related;
+            final prepared =
+                ref.setTargetForeignKey?.call(related, parentKey) ?? related;
             final savedChild = await _saveCascadeChild(ref, prepared, s);
             saved = ref.attachValue(saved, savedChild) as T;
           }
@@ -694,7 +754,8 @@ final class OrmSession {
         } else {
           final parentKey = ref.sourceValue(saved);
           for (final child in related) {
-            final prepared = ref.setTargetForeignKey?.call(child, parentKey) ?? child;
+            final prepared =
+                ref.setTargetForeignKey?.call(child, parentKey) ?? child;
             savedChildren.add(await _saveCascadeChild(ref, prepared, s));
           }
         }
@@ -753,7 +814,10 @@ final class OrmSession {
       final column = table.columnByName(entry.key)!;
       columns.add(dialect.quote(column.name));
       placeholders.add(
-        writer.addParameter(column.encodeValue(entry.value), type: column.sqlType.driverType),
+        writer.addParameter(
+          column.encodeValue(entry.value),
+          type: column.sqlType.driverType,
+        ),
       );
     }
     final target = dialect.qualifiedTable(table.name, table.schema);
@@ -764,7 +828,9 @@ final class OrmSession {
           : 'INSERT INTO $target (${columns.join(', ')}) VALUES (${placeholders.join(', ')})$suffix',
     );
     final rows = await _query(writer);
-    if (rows.isEmpty) throw StateError('Insert into "${table.name}" returned no row.');
+    if (rows.isEmpty) {
+      throw StateError('Insert into "${table.name}" returned no row.');
+    }
     _recordWrite(table);
     return table.fromRow(rows.first);
   }
@@ -803,16 +869,24 @@ final class OrmSession {
   }) async {
     _ensureWritable();
     if (values.isEmpty) return [];
-    if (conflictColumns.isEmpty) throw ArgumentError('conflictColumns must not be empty');
+    if (conflictColumns.isEmpty) {
+      throw ArgumentError('conflictColumns must not be empty');
+    }
     final prepared = _prepareRows(table, values);
     final columns = _unionColumns(prepared);
     for (final column in [...conflictColumns, ...updateColumns]) {
       if (!columns.contains(column.name)) {
-        throw StateError('Column "${column.name}" is not part of the upsert insert values.');
+        throw StateError(
+          'Column "${column.name}" is not part of the upsert insert values.',
+        );
       }
     }
-    if (columns.isEmpty) throw StateError('Upsert requires at least one insert column.');
-    final conflictSql = conflictColumns.map((c) => dialect.quote(c.name)).join(', ');
+    if (columns.isEmpty) {
+      throw StateError('Upsert requires at least one insert column.');
+    }
+    final conflictSql = conflictColumns
+        .map((c) => dialect.quote(c.name))
+        .join(', ');
     final updateSql = updateColumns.isEmpty
         ? 'DO NOTHING'
         : 'DO UPDATE SET ${updateColumns.map((c) {
@@ -846,7 +920,9 @@ final class OrmSession {
     final suffix = onConflictClause == null ? '' : ' $onConflictClause';
     final result = <T>[];
     for (var start = 0; start < prepared.length; start += limit) {
-      final end = start + limit > prepared.length ? prepared.length : start + limit;
+      final end = start + limit > prepared.length
+          ? prepared.length
+          : start + limit;
       final writer = _writer();
       final valuesSql = <String>[];
       for (var rowIndex = start; rowIndex < end; rowIndex++) {
@@ -930,24 +1006,30 @@ final class OrmSession {
       sql: writer.toString(),
       parameters: [
         for (var i = 0; i < parameters.length; i++)
-          if (redactHidden && i < hidden.length && hidden[i]) '***' else parameters[i],
+          if (redactHidden && i < hidden.length && hidden[i])
+            '***'
+          else
+            parameters[i],
       ],
     );
   }
 
   /// Runs `EXPLAIN` for [query] and returns the plan text.
-  Future<String> explainQuery(QuerySpec<dynamic> query, {bool analyze = false}) async {
+  Future<String> explainQuery(
+    QuerySpec<dynamic> query, {
+    bool analyze = false,
+  }) async {
     final writer = _writer(tableAliases: query.tableAliases);
     query.writeSelectSql(writer, dialect);
-    final prefix = analyze ? 'EXPLAIN (ANALYZE, FORMAT TEXT)' : 'EXPLAIN (FORMAT TEXT)';
+    final prefix = analyze
+        ? 'EXPLAIN (ANALYZE, FORMAT TEXT)'
+        : 'EXPLAIN (FORMAT TEXT)';
     final rows = await executor.query(
       '$prefix ${writer.toString()}',
       writer.parameters,
       writer.parameterTypes,
     );
-    return [
-      for (final row in rows) '${row.values.first ?? ''}',
-    ].join('\n');
+    return [for (final row in rows) '${row.values.first ?? ''}'].join('\n');
   }
 
   SqlWriter _writer({Map<String, String> tableAliases = const {}}) => SqlWriter(
@@ -957,13 +1039,18 @@ final class OrmSession {
     tableAliases: tableAliases,
   );
 
-  void _applyInsertDefaults(DbTable<dynamic, dynamic, dynamic> table, Map<String, Object?> row) {
+  void _applyInsertDefaults(
+    DbTable<dynamic, dynamic, dynamic> table,
+    Map<String, Object?> row,
+  ) {
     for (final column in table.columns) {
       if (row.containsKey(column.name) && row[column.name] != null) continue;
       if (column.primaryKey) {
         final strategy =
             column.idStrategy ??
-            (column.autoIncrement ? IdStrategy.autoIncrement : IdStrategy.snowflake);
+            (column.autoIncrement
+                ? IdStrategy.autoIncrement
+                : IdStrategy.snowflake);
         switch (strategy) {
           case IdStrategy.snowflake:
             row[column.name] = orm.snowflake.next();
@@ -973,7 +1060,9 @@ final class OrmSession {
             row.remove(column.name);
           case IdStrategy.assigned:
             if (row[column.name] == null) {
-              throw StateError('Primary key "${column.name}" requires an assigned value.');
+              throw StateError(
+                'Primary key "${column.name}" requires an assigned value.',
+              );
             }
         }
         continue;
@@ -989,10 +1078,14 @@ final class OrmSession {
   }
 
   String _returningSql(DbTable<dynamic, dynamic, dynamic> table) {
-    final columns = table.columns.map((column) {
-      final quoted = dialect.quote(column.name);
-      return identical(column.sqlType, SqlType.inet) ? 'host($quoted) AS $quoted' : quoted;
-    }).join(', ');
+    final columns = table.columns
+        .map((column) {
+          final quoted = dialect.quote(column.name);
+          return identical(column.sqlType, SqlType.inet)
+              ? 'host($quoted) AS $quoted'
+              : quoted;
+        })
+        .join(', ');
     return 'RETURNING $columns';
   }
 

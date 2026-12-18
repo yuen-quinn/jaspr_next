@@ -1,3 +1,4 @@
+import 'package:blog_example/main.server.options.dart';
 import 'package:jaspr_next/server.dart';
 
 import '.jaspr_next/i18n.g.dart';
@@ -9,6 +10,7 @@ JasprNextConfig buildConfig({String prerenderDir = 'static'}) {
     debug: env('JASPR_NEXT_DEBUG', defaultValue: 'true') != 'false',
     webDir: 'web',
     prerenderDir: prerenderDir,
+    serverOptions: defaultServerOptions,
     i18n: I18nConfig(
       locales: i18nLocales,
       defaultLocale: 'en',

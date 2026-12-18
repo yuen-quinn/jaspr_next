@@ -64,8 +64,7 @@ void main() {
       await insertComment(post.id, bob.id, 'nice post');
       await insertComment(post.id, alice.id, 'thanks');
 
-      final rows = await Users
-          .join(Posts, on: (u, p) => u.id.eq(p.authorId))
+      final rows = await Users.join(Posts, on: (u, p) => u.id.eq(p.authorId))
           .join(Comments, on: (u, p, c) => p.id.eq(c.postId))
           .where((u, p, c) => c.body.contains('nice'))
           .orderBy((u, p, c) => c.body.asc())
@@ -84,14 +83,15 @@ void main() {
       await insertComment(post.id, bob.id, 'nice post');
       final commenter = Users.as('commenter');
 
-      final rows = await Users
-          .join(Posts, on: (u, p) => u.id.eq(p.authorId))
+      final rows = await Users.join(Posts, on: (u, p) => u.id.eq(p.authorId))
           .join(Comments, on: (u, p, c) => p.id.eq(c.postId))
           .join(commenter, on: (u, p, c, ce) => c.authorId.eq(ce.id))
           .select4((u, p, c, ce) => (u.email, p.title, c.body, ce.email))
           .toList();
 
-      expect(rows, [('alice@example.com', 'Hello', 'nice post', 'bob@example.com')]);
+      expect(rows, [
+        ('alice@example.com', 'Hello', 'nice post', 'bob@example.com'),
+      ]);
     });
   });
 
@@ -102,8 +102,7 @@ void main() {
       await insertPost(alice.id, 'Target');
       await insertPost(bob.id, 'Other');
 
-      final updated = await Users
-          .join(Posts, on: (u, p) => u.id.eq(p.authorId))
+      final updated = await Users.join(Posts, on: (u, p) => u.id.eq(p.authorId))
           .where((u, p) => p.title.eq('Target'))
           .update(UserPatch(displayName: Optional.set('Updated')));
 
@@ -119,10 +118,10 @@ void main() {
       final bob = await insertUser('bob@example.com');
       await insertPost(alice.id, 'Has post');
 
-      final updated = await Users
-          .leftJoin(Posts, on: (u, p) => u.id.eq(p.authorId))
-          .where((u, p) => p.id.isNull())
-          .update(UserPatch(displayName: Optional.set('No posts')));
+      final updated =
+          await Users.leftJoin(Posts, on: (u, p) => u.id.eq(p.authorId))
+              .where((u, p) => p.id.isNull())
+              .update(UserPatch(displayName: Optional.set('No posts')));
 
       expect(updated, 1);
       expect((await Users.findByPk(bob.id))?.displayName, 'No posts');
@@ -137,10 +136,10 @@ void main() {
       await insertPost(alice.id, 'Delete me');
       await insertPost(bob.id, 'Keep me');
 
-      final deleted = await Users
-          .join(Posts, on: (u, p) => u.id.eq(p.authorId))
-          .where((u, p) => p.title.eq('Delete me'))
-          .delete();
+      final deleted = await Users.join(
+        Posts,
+        on: (u, p) => u.id.eq(p.authorId),
+      ).where((u, p) => p.title.eq('Delete me')).delete();
 
       expect(deleted, 1);
       expect(await Users.findByPk(alice.id), isNull);
@@ -152,26 +151,29 @@ void main() {
     });
   });
 
-  test('joined update refuses without where and honors expectVersion', () async {
-    await orm.run((db) async {
-      final alice = await insertUser('alice@example.com');
-      await insertPost(alice.id, 'Versioned');
+  test(
+    'joined update refuses without where and honors expectVersion',
+    () async {
+      await orm.run((db) async {
+        final alice = await insertUser('alice@example.com');
+        await insertPost(alice.id, 'Versioned');
 
-      await expectLater(
-        Users
-            .join(Posts, on: (u, p) => u.id.eq(p.authorId))
-            .update(UserPatch(displayName: Optional.set('Nope'))),
-        throwsA(isA<StateError>()),
-      );
+        await expectLater(
+          Users.join(
+            Posts,
+            on: (u, p) => u.id.eq(p.authorId),
+          ).update(UserPatch(displayName: Optional.set('Nope'))),
+          throwsA(isA<StateError>()),
+        );
 
-      await expectLater(
-        Users
-            .join(Posts, on: (u, p) => u.id.eq(p.authorId))
-            .where((u, p) => p.title.eq('Versioned'))
-            .expectVersion(alice.version + 99)
-            .update(UserPatch(displayName: Optional.set('Stale'))),
-        throwsA(isA<OrmOptimisticLockException>()),
-      );
-    });
-  });
+        await expectLater(
+          Users.join(Posts, on: (u, p) => u.id.eq(p.authorId))
+              .where((u, p) => p.title.eq('Versioned'))
+              .expectVersion(alice.version + 99)
+              .update(UserPatch(displayName: Optional.set('Stale'))),
+          throwsA(isA<OrmOptimisticLockException>()),
+        );
+      });
+    },
+  );
 }

@@ -218,75 +218,68 @@ void main() {
       },
     );
 
-    test(
-      'page scope overrides middleware headers; cookies concatenate context then scope',
-      () async {
-        final rnd = Random(9090);
-        const rawKeys = ['x-a', 'X-B', 'x-C'];
-        for (var i = 0; i < 15; i++) {
-          final ctxHeaders = randomMap(rnd, 'ctx', rawKeys);
-          final scopeHeaders = randomMap(rnd, 'scope', rawKeys);
-          final configHeaders = randomMap(rnd, 'cfg', rawKeys);
-          final ctxNorm = {
-            for (final e in ctxHeaders.entries) e.key.toLowerCase(): e.value,
-          };
-          final scopeNorm = {
-            for (final e in scopeHeaders.entries) e.key.toLowerCase(): e.value,
-          };
-          final cfgNorm = {
-            for (final e in configHeaders.entries) e.key.toLowerCase(): e.value,
-          };
-          final expected = <String, String>{
-            ...ctxNorm,
-            ...scopeNorm,
-            ...cfgNorm,
-          };
+    test('page scope overrides middleware headers; cookies concatenate context then scope', () async {
+      final rnd = Random(9090);
+      const rawKeys = ['x-a', 'X-B', 'x-C'];
+      for (var i = 0; i < 15; i++) {
+        final ctxHeaders = randomMap(rnd, 'ctx', rawKeys);
+        final scopeHeaders = randomMap(rnd, 'scope', rawKeys);
+        final configHeaders = randomMap(rnd, 'cfg', rawKeys);
+        final ctxNorm = {
+          for (final e in ctxHeaders.entries) e.key.toLowerCase(): e.value,
+        };
+        final scopeNorm = {
+          for (final e in scopeHeaders.entries) e.key.toLowerCase(): e.value,
+        };
+        final cfgNorm = {
+          for (final e in configHeaders.entries) e.key.toLowerCase(): e.value,
+        };
+        final expected = <String, String>{...ctxNorm, ...scopeNorm, ...cfgNorm};
 
-          final handler = createJasprNextHandler(
-            config: JasprNextConfig(
-              webDir: '/nonexistent-next-jaspr-web',
-              prerenderDir: '/nonexistent-next-jaspr-prerender',
-              headers: [HeaderRule(source: '/:path*', headers: configHeaders)],
-            ),
-            manifest: RouteManifest(
-              middleware: MiddlewareModule((ctx) async {
-                ctxHeaders.forEach(ctx.setHeader);
-                ctx.setCookie('mw', '$i');
-                return null;
-              }),
-              pages: [
-                PageRouteDef(
-                  path: '/',
-                  page: PageModule(
-                    load: (ctx) async {
-                      scopeHeaders.forEach(ctx.setHeader);
-                      ctx.setCookie('page', '$i');
-                      return div([Component.text('page-$i')]);
-                    },
-                  ),
+        final handler = createJasprNextHandler(
+          config: JasprNextConfig(
+            webDir: '/nonexistent-next-jaspr-web',
+            prerenderDir: '/nonexistent-next-jaspr-prerender',
+            headers: [HeaderRule(source: '/:path*', headers: configHeaders)],
+          ),
+          manifest: RouteManifest(
+            middleware: MiddlewareModule((ctx) async {
+              ctxHeaders.forEach(ctx.setHeader);
+              ctx.setCookie('mw', '$i');
+              return null;
+            }),
+            pages: [
+              PageRouteDef(
+                path: '/',
+                page: PageModule(
+                  load: (ctx) async {
+                    scopeHeaders.forEach(ctx.setHeader);
+                    ctx.setCookie('page', '$i');
+                    return div([Component.text('page-$i')]);
+                  },
                 ),
-              ],
-            ),
-          );
-          final response = await _get(handler, '/');
-          expect(response.statusCode, 200);
-          expect(await response.readAsString(), contains('page-$i'));
-          for (final entry in expected.entries) {
-            expect(
-              response.headers[entry.key],
-              entry.value,
-              reason: 'sample $i key ${entry.key}',
-            );
-          }
-          final cookies = response.headersAll['set-cookie'] ?? const [];
-          expect(cookies, containsAll(['mw=$i; Path=/', 'page=$i; Path=/']));
+              ),
+            ],
+          ),
+        );
+        final response = await _get(handler, '/');
+        expect(response.statusCode, 200);
+        expect(await response.readAsString(), contains('page-$i'));
+        for (final entry in expected.entries) {
           expect(
-            cookies.indexOf('mw=$i; Path=/'),
-            lessThan(cookies.indexOf('page=$i; Path=/')),
+            response.headers[entry.key],
+            entry.value,
+            reason: 'sample $i key ${entry.key}',
           );
         }
-      },
-    );
+        final cookies = response.headersAll['set-cookie'] ?? const [];
+        expect(cookies, containsAll(['mw=$i; Path=/', 'page=$i; Path=/']));
+        expect(
+          cookies.indexOf('mw=$i; Path=/'),
+          lessThan(cookies.indexOf('page=$i; Path=/')),
+        );
+      }
+    });
   });
 
   group('prerender invalidation properties', () {

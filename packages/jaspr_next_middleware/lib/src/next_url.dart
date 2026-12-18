@@ -32,7 +32,8 @@ class URLSearchParams {
     }
   }
 
-  factory URLSearchParams.parse(String query) => URLSearchParams(_stripQuestion(query));
+  factory URLSearchParams.parse(String query) =>
+      URLSearchParams(_stripQuestion(query));
 
   void _parse(String query) {
     _values.clear();
@@ -77,7 +78,8 @@ class URLSearchParams {
 
   bool get isNotEmpty => _values.isNotEmpty;
 
-  int get length => _values.values.fold(0, (sum, values) => sum + values.length);
+  int get length =>
+      _values.values.fold(0, (sum, values) => sum + values.length);
 
   Iterable<MapEntry<String, String>> get entries sync* {
     for (final entry in _values.entries) {
@@ -117,7 +119,7 @@ class URLSearchParams {
 class NextURL {
   String _scheme;
   String _userInfo;
-  String _host;
+  String hostname;
   int? _port;
   String _pathname;
   String _hash;
@@ -133,7 +135,7 @@ class NextURL {
     required String hash,
   }) : _scheme = scheme,
        _userInfo = userInfo,
-       _host = host,
+       hostname = host,
        _port = port,
        _pathname = _normalizePathname(pathname),
        _searchParams = searchParams,
@@ -141,7 +143,9 @@ class NextURL {
 
   /// Parses [input] (optionally relative to [base]).
   factory NextURL.parse(String input, {String? base}) {
-    final uri = base == null ? Uri.parse(input) : Uri.parse(base).resolve(input);
+    final uri = base == null
+        ? Uri.parse(input)
+        : Uri.parse(base).resolve(input);
     return NextURL.fromUri(uri);
   }
 
@@ -169,33 +173,32 @@ class NextURL {
 
   String get search => _searchParams.isEmpty ? '' : '?$_searchParams';
 
-  set search(String value) => _searchParams._parse(URLSearchParams._stripQuestion(value));
+  set search(String value) =>
+      _searchParams._parse(URLSearchParams._stripQuestion(value));
 
   String get hash => _hash.isEmpty ? '' : '#$_hash';
 
-  set hash(String value) => _hash = value.startsWith('#') ? value.substring(1) : value;
+  set hash(String value) =>
+      _hash = value.startsWith('#') ? value.substring(1) : value;
 
   String get protocol => _scheme.isEmpty ? '' : '$_scheme:';
 
-  set protocol(String value) =>
-      _scheme = value.endsWith(':') ? value.substring(0, value.length - 1) : value;
+  set protocol(String value) => _scheme = value.endsWith(':')
+      ? value.substring(0, value.length - 1)
+      : value;
 
-  String get origin => _scheme.isEmpty && _host.isEmpty
+  String get origin => _scheme.isEmpty && hostname.isEmpty
       ? ''
-      : '$_scheme://${_userInfo.isEmpty ? '' : '$_userInfo@'}${_hostWithPort()}';
+      : '$_scheme://${_userInfo.isEmpty ? '' : '$_userInfo@'}${hostnameWithPort()}';
 
-  String get host => _hostWithPort();
+  String get host => hostnameWithPort();
 
   set host(String value) {
     final parsed = Uri.tryParse('http://$value');
     if (parsed == null || parsed.host.isEmpty) return;
-    _host = parsed.host;
+    hostname = parsed.host;
     _port = parsed.hasPort ? parsed.port : null;
   }
-
-  String get hostname => _host;
-
-  set hostname(String value) => _host = value;
 
   String get port => _port?.toString() ?? '';
 
@@ -207,10 +210,12 @@ class NextURL {
     }
   }
 
-  String _hostWithPort() {
-    if (_port == null) return _host;
-    final defaultPort = (_scheme == 'http' && _port == 80) || (_scheme == 'https' && _port == 443);
-    return defaultPort ? _host : '$_host:$_port';
+  String hostnameWithPort() {
+    if (_port == null) return hostname;
+    final defaultPort =
+        (_scheme == 'http' && _port == 80) ||
+        (_scheme == 'https' && _port == 443);
+    return defaultPort ? hostname : '$hostname:$_port';
   }
 
   /// Full URL string.
@@ -219,7 +224,7 @@ class NextURL {
   Uri toUri() => Uri(
     scheme: _scheme.isEmpty ? null : _scheme,
     userInfo: _userInfo.isEmpty ? null : _userInfo,
-    host: _host.isEmpty ? null : _host,
+    host: hostname.isEmpty ? null : hostname,
     port: _port,
     path: _pathname,
     query: _searchParams.isEmpty ? null : _searchParams.toString(),

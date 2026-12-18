@@ -143,10 +143,7 @@ Map<String, String> parseDotenv(
 
 /// Expands `$NAME`, `${NAME}`, `${NAME:-default}` and `${NAME-default}`
 /// references in [input] using [environment].
-String expandEnvVariables(
-  String input, {
-  Map<String, String>? environment,
-}) {
+String expandEnvVariables(String input, {Map<String, String>? environment}) {
   final values = environment ?? const <String, String>{};
   return _expand(input, (name) => values[name], 0);
 }
@@ -160,11 +157,7 @@ String expandDotenvWithLookup(
   String? Function(String name) lookup,
 ) => _expand(input, lookup, 0);
 
-String _expand(
-  String input,
-  String? Function(String name) lookup,
-  int depth,
-) {
+String _expand(String input, String? Function(String name) lookup, int depth) {
   if (depth > _maxExpansionDepth) return input;
   final out = StringBuffer();
   var i = 0;

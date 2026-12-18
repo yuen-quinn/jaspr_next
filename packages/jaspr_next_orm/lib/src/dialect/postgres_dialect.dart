@@ -6,10 +6,13 @@ final Map<String, String> _quoteCache = {};
 final class PostgresDialect {
   const PostgresDialect();
 
-  String quote(String identifier) => _quoteCache[identifier] ??= quotePostgresIdentifier(identifier);
+  String quote(String identifier) =>
+      _quoteCache[identifier] ??= quotePostgresIdentifier(identifier);
 
   String placeholder(int index) => '\$$index';
 
   String qualifiedTable(String name, String? schema) =>
-      schema == null || schema.isEmpty ? quote(name) : '${quote(schema)}.${quote(name)}';
+      schema == null || schema.isEmpty
+      ? quote(name)
+      : '${quote(schema)}.${quote(name)}';
 }

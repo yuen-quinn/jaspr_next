@@ -12,6 +12,7 @@ class PrerenderEntry {
   final Duration? revalidate;
   final Set<String> tags;
   final String? locale;
+  final bool partial;
   DateTime generatedAt;
 
   PrerenderEntry({
@@ -22,6 +23,7 @@ class PrerenderEntry {
     this.revalidate,
     this.tags = const {},
     this.locale,
+    this.partial = false,
   });
 
   bool isStale(DateTime now) {
@@ -37,6 +39,7 @@ class PrerenderEntry {
     'tags': tags.toList()..sort(),
     'generatedAt': generatedAt.toUtc().toIso8601String(),
     if (locale != null) 'locale': locale,
+    if (partial) 'partial': true,
   };
 
   factory PrerenderEntry.fromJson(Map<String, dynamic> json) {
@@ -46,10 +49,13 @@ class PrerenderEntry {
       path: json['path'] as String,
       file: json['file'] as String,
       pattern: json['pattern'] as String,
-      revalidate: revalidateMs == null ? null : Duration(milliseconds: (revalidateMs as num).toInt()),
+      revalidate: revalidateMs == null
+          ? null
+          : Duration(milliseconds: (revalidateMs as num).toInt()),
       tags: rawTags is List ? {for (final tag in rawTags) '$tag'} : const {},
       generatedAt: DateTime.parse(json['generatedAt'] as String).toUtc(),
       locale: json['locale'] as String?,
+      partial: json['partial'] == true,
     );
   }
 }
@@ -57,9 +63,14 @@ class PrerenderEntry {
 var _manifestTempSeq = 0;
 
 /// Writes `_manifest.json` atomically (temporary file + rename).
-Future<void> writePrerenderManifest(Directory dir, Iterable<PrerenderEntry> entries) async {
+Future<void> writePrerenderManifest(
+  Directory dir,
+  Iterable<PrerenderEntry> entries,
+) async {
   await dir.create(recursive: true);
-  final payload = jsonEncode({'entries': [for (final entry in entries) entry.toJson()]});
+  final payload = jsonEncode({
+    'entries': [for (final entry in entries) entry.toJson()],
+  });
   final target = p.join(dir.path, '_manifest.json');
   final temporary = File('$target.tmp.${_manifestTempSeq++}');
   await temporary.writeAsString(payload, flush: true);
@@ -78,16 +89,24 @@ void markPrerenderTagInvalidated(String tag) =>
     _invalidatedTags[tag] = DateTime.now().toUtc();
 
 /// Whether [path] (or one of [tags]) was invalidated after [generatedAt].
-bool isPrerenderInvalidated(String path, DateTime generatedAt, {Set<String> tags = const {}}) {
+bool isPrerenderInvalidated(
+  String path,
+  DateTime generatedAt, {
+  Set<String> tags = const {},
+}) {
   if (_invalidatedPaths.isEmpty && _invalidatedTags.isEmpty) return false;
   final normalized = _normalizePrerenderPath(path);
   for (final entry in _invalidatedPaths.entries) {
     if (entry.value.isAfter(generatedAt) &&
-        (entry.key == '/' || normalized == entry.key || normalized.startsWith('${entry.key}/'))) {
+        (entry.key == '/' ||
+            normalized == entry.key ||
+            normalized.startsWith('${entry.key}/'))) {
       return true;
     }
   }
-  return tags.any((tag) => _invalidatedTags[tag]?.isAfter(generatedAt) ?? false);
+  return tags.any(
+    (tag) => _invalidatedTags[tag]?.isAfter(generatedAt) ?? false,
+  );
 }
 
 /// Clears on-demand prerender invalidations (mainly for tests).

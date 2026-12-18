@@ -29,7 +29,8 @@ class ServerActionAnnotation {
 const serverAction = ServerActionAnnotation();
 
 /// URL for an HTML form or fetch call targeting [action].
-String actionUrl(ServerAction action) => '/_nj/action/${Uri.encodeComponent(action.name)}';
+String actionUrl(ServerAction action) =>
+    '/_nj/action/${Uri.encodeComponent(action.name)}';
 
 /// Typed accessors over decoded action arguments (JSON object or form fields).
 class ActionArgs {
@@ -47,7 +48,8 @@ class ActionArgs {
     throw BadRequest('Field "$name" must be a string');
   }
 
-  String requireString(String name) => string(name) ?? (throw BadRequest('Missing field "$name"'));
+  String requireString(String name) =>
+      string(name) ?? (throw BadRequest('Missing field "$name"'));
   String stringOr(String name, String fallback) => string(name) ?? fallback;
 
   int? integer(String name) {
@@ -58,18 +60,22 @@ class ActionArgs {
     throw BadRequest('Field "$name" must be an integer');
   }
 
-  int requireInt(String name) => integer(name) ?? (throw BadRequest('Missing field "$name"'));
+  int requireInt(String name) =>
+      integer(name) ?? (throw BadRequest('Missing field "$name"'));
   int intOr(String name, int fallback) => integer(name) ?? fallback;
 
   double? number(String name) {
     final value = values[name];
     if (value == null) return null;
     if (value is num) return value.toDouble();
-    if (value is String && double.tryParse(value) != null) return double.parse(value);
+    if (value is String && double.tryParse(value) != null) {
+      return double.parse(value);
+    }
     throw BadRequest('Field "$name" must be a number');
   }
 
-  double requireDouble(String name) => number(name) ?? (throw BadRequest('Missing field "$name"'));
+  double requireDouble(String name) =>
+      number(name) ?? (throw BadRequest('Missing field "$name"'));
 
   bool boolean(String name, {bool fallback = false}) {
     final value = values[name];

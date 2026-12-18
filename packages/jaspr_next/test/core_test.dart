@@ -18,6 +18,17 @@ void main() {
         PathPattern('/old/:id').substitute('/new/:id', {'id': '7'}),
         '/new/7',
       );
+      expect(PathPattern('/docs/[[...slug]]').match(['docs']), {});
+      expect(PathPattern('/docs/[[...slug]]').match(['docs', 'a', 'b']), {
+        'slug': 'a/b',
+      });
+      expect(PathPattern('/docs/[[...slug]]').build({}), '/docs');
+      expect(PathPattern('/docs/[[...slug]]').build({'slug': ''}), '/docs');
+      expect(
+        PathPattern('/docs/[[...slug]]').build({'slug': 'a/b'}),
+        '/docs/a/b',
+      );
+      expect(PathPattern('/docs/[[...slug]]').isStatic, isFalse);
     });
 
     test('builds concrete paths and reports static patterns', () {
@@ -37,14 +48,16 @@ void main() {
 
     test('orders static before dynamic before catch-all', () {
       final patterns = [
+        PathPattern('/blog/[[...rest]]'),
         PathPattern('/blog/[...rest]'),
         PathPattern('/blog/[slug]'),
         PathPattern('/blog/new'),
       ]..sort(PathPattern.compareSpecificity);
-      expect(patterns.map((p) => p.source).toList(), [
+      expect(patterns.map((pattern) => pattern.source).toList(), [
         '/blog/new',
         '/blog/[slug]',
         '/blog/[...rest]',
+        '/blog/[[...rest]]',
       ]);
     });
   });

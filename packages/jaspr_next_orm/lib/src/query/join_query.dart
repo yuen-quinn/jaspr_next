@@ -22,9 +22,7 @@ String _joinKeyword(JoinType type) => switch (type) {
 String _aliasOf(DbTable<dynamic, dynamic, dynamic> table, int index) =>
     table.alias ?? 't$index';
 
-Map<String, String> _joinAliases(
-  List<(String, String?, String)> tables,
-) {
+Map<String, String> _joinAliases(List<(String, String?, String)> tables) {
   final map = <String, String>{};
   final unaliasedNames = <String>{};
   final usedAliases = <String>{};
@@ -54,7 +52,9 @@ void _writeJoinTail(
   required List<JoinType> joinTypes,
   required List<Expr<bool> Function()> joins,
 }) {
-  writer.write(' FROM ${dialect.qualifiedTable(tables.first.name, tables.first.schema)} AS ${dialect.quote(aliases.first)}');
+  writer.write(
+    ' FROM ${dialect.qualifiedTable(tables.first.name, tables.first.schema)} AS ${dialect.quote(aliases.first)}',
+  );
   for (var i = 1; i < tables.length; i++) {
     final type = joinTypes[i - 1];
     writer.write(
@@ -163,18 +163,17 @@ final class Query2<
 
   Query2<R, A, CA, ColsA, B, CB, ColsB> expectVersion(int version) {
     final column = left.versionColumn;
-    if (column == null) throw StateError('Table "${left.name}" has no @Version column.');
+    if (column == null) {
+      throw StateError('Table "${left.name}" has no @Version column.');
+    }
     expectedVersion = version;
     whereExpr = combineAnd(whereExpr, column.eq(version));
     return this;
   }
 
   /// Adds a third table joined on a predicate that can reference all three.
-  Query3<R, A, CA, ColsA, B, CB, ColsB, D, CD, ColsD> join<
-    D,
-    CD extends DbTable<D, CD, ColsD>,
-    ColsD
-  >(
+  Query3<R, A, CA, ColsA, B, CB, ColsB, D, CD, ColsD>
+  join<D, CD extends DbTable<D, CD, ColsD>, ColsD>(
     DbTable<D, CD, ColsD> third, {
     required Expr<bool> Function(ColsA left, ColsB middle, ColsD right) on,
     JoinType type = JoinType.inner,
@@ -191,29 +190,20 @@ final class Query2<
     secondOn: on,
   );
 
-  Query3<R, A, CA, ColsA, B, CB, ColsB, D, CD, ColsD> leftJoin<
-    D,
-    CD extends DbTable<D, CD, ColsD>,
-    ColsD
-  >(
+  Query3<R, A, CA, ColsA, B, CB, ColsB, D, CD, ColsD>
+  leftJoin<D, CD extends DbTable<D, CD, ColsD>, ColsD>(
     DbTable<D, CD, ColsD> third, {
     required Expr<bool> Function(ColsA left, ColsB middle, ColsD right) on,
   }) => join<D, CD, ColsD>(third, on: on, type: JoinType.left);
 
-  Query3<R, A, CA, ColsA, B, CB, ColsB, D, CD, ColsD> rightJoin<
-    D,
-    CD extends DbTable<D, CD, ColsD>,
-    ColsD
-  >(
+  Query3<R, A, CA, ColsA, B, CB, ColsB, D, CD, ColsD>
+  rightJoin<D, CD extends DbTable<D, CD, ColsD>, ColsD>(
     DbTable<D, CD, ColsD> third, {
     required Expr<bool> Function(ColsA left, ColsB middle, ColsD right) on,
   }) => join<D, CD, ColsD>(third, on: on, type: JoinType.right);
 
-  Query3<R, A, CA, ColsA, B, CB, ColsB, D, CD, ColsD> fullJoin<
-    D,
-    CD extends DbTable<D, CD, ColsD>,
-    ColsD
-  >(
+  Query3<R, A, CA, ColsA, B, CB, ColsB, D, CD, ColsD>
+  fullJoin<D, CD extends DbTable<D, CD, ColsD>, ColsD>(
     DbTable<D, CD, ColsD> third, {
     required Expr<bool> Function(ColsA left, ColsB middle, ColsD right) on,
   }) => join<D, CD, ColsD>(third, on: on, type: JoinType.full);
@@ -222,9 +212,11 @@ final class Query2<
     D,
     CD extends DbTable<D, CD, ColsD>,
     ColsD
-  >(
-    DbTable<D, CD, ColsD> third,
-  ) => join<D, CD, ColsD>(third, on: (_, _, _) => const TruthExpr(), type: JoinType.cross);
+  >(DbTable<D, CD, ColsD> third) => join<D, CD, ColsD>(
+    third,
+    on: (_, _, _) => const TruthExpr(),
+    type: JoinType.cross,
+  );
 
   Query2<R2, A, CA, ColsA, B, CB, ColsB> _toProjection<R2>(
     List<Expr<dynamic>> projections,
@@ -260,17 +252,24 @@ final class Query2<
     (Expr<A1>, Expr<B1>, Expr<D1>) Function(ColsA left, ColsB right) build,
   ) {
     final (a, b, d) = build(leftCols, rightCols);
-    return _toProjection([a, b, d], (v) => (v[0] as A1, v[1] as B1, v[2] as D1));
+    return _toProjection([
+      a,
+      b,
+      d,
+    ], (v) => (v[0] as A1, v[1] as B1, v[2] as D1));
   }
 
   Query2<(A1, B1, D1, E1), A, CA, ColsA, B, CB, ColsB> select4<A1, B1, D1, E1>(
-    (Expr<A1>, Expr<B1>, Expr<D1>, Expr<E1>) Function(ColsA left, ColsB right) build,
+    (Expr<A1>, Expr<B1>, Expr<D1>, Expr<E1>) Function(ColsA left, ColsB right)
+    build,
   ) {
     final (a, b, d, e) = build(leftCols, rightCols);
-    return _toProjection(
-      [a, b, d, e],
-      (v) => (v[0] as A1, v[1] as B1, v[2] as D1, v[3] as E1),
-    );
+    return _toProjection([
+      a,
+      b,
+      d,
+      e,
+    ], (v) => (v[0] as A1, v[1] as B1, v[2] as D1, v[3] as E1));
   }
 
   @override
@@ -352,7 +351,8 @@ final class Query2<
     final projections = projectionExpressions;
     if (projections == null) return left.fromRow(row) as R;
     return projectionMapper!([
-      for (var i = 0; i < projections.length; i++) projections[i].decodeValue(row['v$i']),
+      for (var i = 0; i < projections.length; i++)
+        projections[i].decodeValue(row['v$i']),
     ]);
   }
 
@@ -449,20 +449,21 @@ final class Query3<
     return this;
   }
 
-  Query3<R, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC> expectVersion(int version) {
+  Query3<R, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC> expectVersion(
+    int version,
+  ) {
     final column = left.versionColumn;
-    if (column == null) throw StateError('Table "${left.name}" has no @Version column.');
+    if (column == null) {
+      throw StateError('Table "${left.name}" has no @Version column.');
+    }
     expectedVersion = version;
     whereExpr = combineAnd(whereExpr, column.eq(version));
     return this;
   }
 
   /// Adds a fourth table joined on a predicate that can reference all four.
-  Query4<R, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD> join<
-    D,
-    CD extends DbTable<D, CD, ColsD>,
-    ColsD
-  >(
+  Query4<R, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD>
+  join<D, CD extends DbTable<D, CD, ColsD>, ColsD>(
     DbTable<D, CD, ColsD> fourth, {
     required Expr<bool> Function(ColsA a, ColsB b, ColsC c, ColsD d) on,
     JoinType type = JoinType.inner,
@@ -481,11 +482,8 @@ final class Query3<
     on3: on,
   );
 
-  Query4<R, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD> leftJoin<
-    D,
-    CD extends DbTable<D, CD, ColsD>,
-    ColsD
-  >(
+  Query4<R, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD>
+  leftJoin<D, CD extends DbTable<D, CD, ColsD>, ColsD>(
     DbTable<D, CD, ColsD> fourth, {
     required Expr<bool> Function(ColsA a, ColsB b, ColsC c, ColsD d) on,
   }) => join<D, CD, ColsD>(fourth, on: on, type: JoinType.left);
@@ -494,9 +492,11 @@ final class Query3<
     D,
     CD extends DbTable<D, CD, ColsD>,
     ColsD
-  >(
-    DbTable<D, CD, ColsD> fourth,
-  ) => join<D, CD, ColsD>(fourth, on: (_, _, _, _) => const TruthExpr(), type: JoinType.cross);
+  >(DbTable<D, CD, ColsD> fourth) => join<D, CD, ColsD>(
+    fourth,
+    on: (_, _, _, _) => const TruthExpr(),
+    type: JoinType.cross,
+  );
 
   Query3<R2, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC> _toProjection<R2>(
     List<Expr<dynamic>> projections,
@@ -523,10 +523,9 @@ final class Query3<
 
   Query3<R2, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC> select<R2>(
     Expr<R2> Function(ColsA left, ColsB middle, ColsC right) build,
-  ) => _toProjection(
-    [build(leftCols, middleCols, rightCols)],
-    (v) => v[0] as R2,
-  );
+  ) => _toProjection([
+    build(leftCols, middleCols, rightCols),
+  ], (v) => v[0] as R2);
 
   Query3<(A1, B1), A, CA, ColsA, B, CB, ColsB, C, CC, ColsC> select2<A1, B1>(
     (Expr<A1>, Expr<B1>) Function(ColsA left, ColsB middle, ColsC right) build,
@@ -535,11 +534,21 @@ final class Query3<
     return _toProjection([a, b], (v) => (v[0] as A1, v[1] as B1));
   }
 
-  Query3<(A1, B1, D1), A, CA, ColsA, B, CB, ColsB, C, CC, ColsC> select3<A1, B1, D1>(
-    (Expr<A1>, Expr<B1>, Expr<D1>) Function(ColsA left, ColsB middle, ColsC right) build,
+  Query3<(A1, B1, D1), A, CA, ColsA, B, CB, ColsB, C, CC, ColsC>
+  select3<A1, B1, D1>(
+    (Expr<A1>, Expr<B1>, Expr<D1>) Function(
+      ColsA left,
+      ColsB middle,
+      ColsC right,
+    )
+    build,
   ) {
     final (a, b, d) = build(leftCols, middleCols, rightCols);
-    return _toProjection([a, b, d], (v) => (v[0] as A1, v[1] as B1, v[2] as D1));
+    return _toProjection([
+      a,
+      b,
+      d,
+    ], (v) => (v[0] as A1, v[1] as B1, v[2] as D1));
   }
 
   Query3<(A1, B1, D1, E1), A, CA, ColsA, B, CB, ColsB, C, CC, ColsC>
@@ -552,10 +561,12 @@ final class Query3<
     build,
   ) {
     final (a, b, d, e) = build(leftCols, middleCols, rightCols);
-    return _toProjection(
-      [a, b, d, e],
-      (v) => (v[0] as A1, v[1] as B1, v[2] as D1, v[3] as E1),
-    );
+    return _toProjection([
+      a,
+      b,
+      d,
+      e,
+    ], (v) => (v[0] as A1, v[1] as B1, v[2] as D1, v[3] as E1));
   }
 
   void _writeFrom(SqlWriter writer, PostgresDialect dialect) {
@@ -625,7 +636,8 @@ final class Query3<
     final projections = projectionExpressions;
     if (projections == null) return left.fromRow(row) as R;
     return projectionMapper!([
-      for (var i = 0; i < projections.length; i++) projections[i].decodeValue(row['v$i']),
+      for (var i = 0; i < projections.length; i++)
+        projections[i].decodeValue(row['v$i']),
     ]);
   }
 
@@ -725,38 +737,44 @@ final class Query4<
   Query4<R, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD> having(
     Expr<bool> Function(ColsA a, ColsB b, ColsC c, ColsD d) build,
   ) {
-    havingExpr = combineAnd(havingExpr, build(leftCols, t1Cols, t2Cols, t3Cols));
+    havingExpr = combineAnd(
+      havingExpr,
+      build(leftCols, t1Cols, t2Cols, t3Cols),
+    );
     return this;
   }
 
-  Query4<R, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD> expectVersion(
-    int version,
-  ) {
+  Query4<R, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD>
+  expectVersion(int version) {
     final column = left.versionColumn;
-    if (column == null) throw StateError('Table "${left.name}" has no @Version column.');
+    if (column == null) {
+      throw StateError('Table "${left.name}" has no @Version column.');
+    }
     expectedVersion = version;
     whereExpr = combineAnd(whereExpr, column.eq(version));
     return this;
   }
 
-  Query4<R2, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD> _toProjection<R2>(
+  Query4<R2, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD>
+  _toProjection<R2>(
     List<Expr<dynamic>> projections,
     R2 Function(List<Object?>) mapper,
   ) {
-    final query = Query4<R2, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD>(
-      left,
-      leftCols,
-      t1,
-      t1Cols,
-      t2,
-      t2Cols,
-      t3,
-      t3Cols,
-      joinTypes: joinTypes,
-      on1: on1,
-      on2: on2,
-      on3: on3,
-    );
+    final query =
+        Query4<R2, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD>(
+          left,
+          leftCols,
+          t1,
+          t1Cols,
+          t2,
+          t2Cols,
+          t3,
+          t3Cols,
+          joinTypes: joinTypes,
+          on1: on1,
+          on2: on2,
+          on3: on3,
+        );
     query.copyStateFrom(this);
     query
       ..projectionExpressions = projections
@@ -766,10 +784,9 @@ final class Query4<
 
   Query4<R2, A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD> select<R2>(
     Expr<R2> Function(ColsA a, ColsB b, ColsC c, ColsD d) build,
-  ) => _toProjection(
-    [build(leftCols, t1Cols, t2Cols, t3Cols)],
-    (v) => v[0] as R2,
-  );
+  ) => _toProjection([
+    build(leftCols, t1Cols, t2Cols, t3Cols),
+  ], (v) => v[0] as R2);
 
   Query4<(A1, B1), A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD>
   select2<A1, B1>(
@@ -781,13 +798,32 @@ final class Query4<
 
   Query4<(A1, B1, D1), A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD>
   select3<A1, B1, D1>(
-    (Expr<A1>, Expr<B1>, Expr<D1>) Function(ColsA a, ColsB b, ColsC c, ColsD d) build,
+    (Expr<A1>, Expr<B1>, Expr<D1>) Function(ColsA a, ColsB b, ColsC c, ColsD d)
+    build,
   ) {
     final (a, b, d) = build(leftCols, t1Cols, t2Cols, t3Cols);
-    return _toProjection([a, b, d], (v) => (v[0] as A1, v[1] as B1, v[2] as D1));
+    return _toProjection([
+      a,
+      b,
+      d,
+    ], (v) => (v[0] as A1, v[1] as B1, v[2] as D1));
   }
 
-  Query4<(A1, B1, D1, E1), A, CA, ColsA, B, CB, ColsB, C, CC, ColsC, D, CD, ColsD>
+  Query4<
+    (A1, B1, D1, E1),
+    A,
+    CA,
+    ColsA,
+    B,
+    CB,
+    ColsB,
+    C,
+    CC,
+    ColsC,
+    D,
+    CD,
+    ColsD
+  >
   select4<A1, B1, D1, E1>(
     (Expr<A1>, Expr<B1>, Expr<D1>, Expr<E1>) Function(
       ColsA a,
@@ -798,10 +834,12 @@ final class Query4<
     build,
   ) {
     final (a, b, d, e) = build(leftCols, t1Cols, t2Cols, t3Cols);
-    return _toProjection(
-      [a, b, d, e],
-      (v) => (v[0] as A1, v[1] as B1, v[2] as D1, v[3] as E1),
-    );
+    return _toProjection([
+      a,
+      b,
+      d,
+      e,
+    ], (v) => (v[0] as A1, v[1] as B1, v[2] as D1, v[3] as E1));
   }
 
   void _writeFrom(SqlWriter writer, PostgresDialect dialect) {
@@ -843,7 +881,13 @@ final class Query4<
 
   @override
   void writeWhereSql(SqlWriter writer, PostgresDialect dialect) {
-    _writeJoinWhere(writer, dialect, query: this, tables: _tables, aliases: _aliases);
+    _writeJoinWhere(
+      writer,
+      dialect,
+      query: this,
+      tables: _tables,
+      aliases: _aliases,
+    );
   }
 
   @override
@@ -866,7 +910,8 @@ final class Query4<
     final projections = projectionExpressions;
     if (projections == null) return left.fromRow(row) as R;
     return projectionMapper!([
-      for (var i = 0; i < projections.length; i++) projections[i].decodeValue(row['v$i']),
+      for (var i = 0; i < projections.length; i++)
+        projections[i].decodeValue(row['v$i']),
     ]);
   }
 

@@ -35,8 +35,18 @@ List<GeneratedFile> generateProject(ScanResult scan) {
   // under lib/ the helper is generated inside lib/ and imported via package:.
   final routePathsDir = routesInLib ? p.join(libDir, generatedDirName) : genDir;
   final files = [
-    GeneratedFile(p.join(genDir, 'routes.g.dart'), _generateRoutes(scan, genDir)),
-    GeneratedFile(p.join(routePathsDir, 'route_paths.g.dart'), _generateRoutePaths(scan)),
+    GeneratedFile(
+      p.join(genDir, 'routes.g.dart'),
+      _generateRoutes(scan, genDir),
+    ),
+    GeneratedFile(
+      p.join(routePathsDir, 'route_paths.g.dart'),
+      _generateRoutePaths(scan),
+    ),
+    GeneratedFile(
+      p.join(libDir, generatedDirName, 'server_sources.g.dart'),
+      _generateServerSources(scan, p.join(libDir, generatedDirName)),
+    ),
     if (scan.i18n != null)
       GeneratedFile(p.join(genDir, 'i18n.g.dart'), _generateI18n(scan.i18n!)),
   ];
@@ -79,8 +89,9 @@ String _generateRoutes(ScanResult scan, String genDir) {
 
   String refs(Iterable<String> files, String member) =>
       [for (final f in files) '${imports.alias(f)}.$member'].join(', ');
-  String keys(Iterable<String> files, String prefix) =>
-      [for (final f in files) "'${segmentKey(p.dirname(f), prefix)}'"].join(', ');
+  String keys(Iterable<String> files, String prefix) => [
+    for (final f in files) "'${segmentKey(p.dirname(f), prefix)}'",
+  ].join(', ');
 
   final b = StringBuffer()
     ..writeln('RouteManifest buildManifest() {')
@@ -94,13 +105,52 @@ String _generateRoutes(ScanResult scan, String genDir) {
       ..writeln('        page: ${imports.alias(page.pageFile)}.page,')
       ..writeln('        layouts: [${refs(page.layoutFiles, 'layout')}],')
       ..writeln('        layoutKeys: [${keys(page.layoutFiles, 'layout')}],')
-      ..writeln("        pageKey: '${segmentKey(p.dirname(page.pageFile), 'page')}',")
+      ..writeln('        templates: [${refs(page.templateFiles, 'template')}],')
+      ..writeln(
+        '        templateKeys: [${keys(page.templateFiles, 'template')}],',
+      )
+      ..writeln('        loadings: [${refs(page.loadingFiles, 'loading')}],')
+      ..writeln('        loadingKeys: [${keys(page.loadingFiles, 'loading')}],')
+      ..writeln(
+        "        pageKey: '${segmentKey(p.dirname(page.pageFile), 'page')}',",
+      )
       ..writeln('        errors: [${refs(page.errorFiles, 'error')}],')
-      ..writeln('        notFounds: [${refs(page.notFoundFiles, 'notFound')}],');
+      ..writeln(
+        '        notFounds: [${refs(page.notFoundFiles, 'notFound')}],',
+      );
+    if (page.intercepting) {
+      b.writeln('        intercepting: true,');
+    }
+    if (page.interceptSource case final source?) {
+      b.writeln("        interceptSource: '${_escape(source)}',");
+    }
+    if (page.slots.isNotEmpty) {
+      b.writeln('        slots: {');
+      for (final entry in page.slots.entries) {
+        final slot = entry.value;
+        b
+          ..writeln("          '${_escape(slot.name)}': SlotModule(")
+          ..writeln(
+            slot.pageFile == null
+                ? '            page: null,'
+                : '            page: ${imports.alias(slot.pageFile!)}.page,',
+          )
+          ..writeln(
+            slot.defaultFile == null
+                ? '            defaultPage: null,'
+                : '            defaultPage: ${imports.alias(slot.defaultFile!)}.defaultPage,',
+          )
+          ..writeln("            key: 'slot:${_escape(slot.name)}',")
+          ..writeln('          ),');
+      }
+      b.writeln('        },');
+    }
     if (loading != null) {
       b
         ..writeln('        loading: ${imports.alias(loading)}.loading,')
-        ..writeln("        loadingKey: '${segmentKey(p.dirname(loading), 'loading')}',");
+        ..writeln(
+          "        loadingKey: '${segmentKey(p.dirname(loading), 'loading')}',",
+        );
     }
     b.writeln('      ),');
   }
@@ -124,12 +174,87 @@ String _generateRoutes(ScanResult scan, String genDir) {
   }
   b
     ..writeln('    rootLayouts: [${refs(scan.rootLayouts, 'layout')}],')
-    ..writeln('    rootLayoutKeys: [${keys(scan.rootLayouts, 'layout')}],');
+    ..writeln('    rootLayoutKeys: [${keys(scan.rootLayouts, 'layout')}],')
+    ..writeln('    rootTemplates: [${refs(scan.rootTemplates, 'template')}],')
+    ..writeln(
+      '    rootTemplateKeys: [${keys(scan.rootTemplates, 'template')}],',
+    );
   if (scan.globalError != null) {
     b.writeln('    globalError: ${imports.alias(scan.globalError!)}.error,');
   }
+  if (scan.globalErrorBoundary != null) {
+    b.writeln(
+      '    globalErrorBoundary: ${imports.alias(scan.globalErrorBoundary!)}.globalError,',
+    );
+  }
   if (scan.globalNotFound != null) {
-    b.writeln('    globalNotFound: ${imports.alias(scan.globalNotFound!)}.notFound,');
+    b.writeln(
+      '    globalNotFound: ${imports.alias(scan.globalNotFound!)}.notFound,',
+    );
+  }
+  if (scan.metadataRoutes.isNotEmpty) {
+    b.writeln('    metadataRoutes: [');
+    for (final route in scan.metadataRoutes) {
+      final alias = imports.alias(route.file);
+      final build = switch (route.kind) {
+        'sitemap' =>
+          '() async => renderSitemap(await $alias.${route.variable}.build())',
+        'robots' =>
+          '() async => renderRobots(await $alias.${route.variable}.build())',
+        'manifest' =>
+          '() async => renderWebManifest(await $alias.${route.variable}.build())',
+        _ => '() async => ""',
+      };
+      final (path, contentType) = switch (route.kind) {
+        'sitemap' => ('/sitemap.xml', 'application/xml; charset=utf-8'),
+        'robots' => ('/robots.txt', 'text/plain; charset=utf-8'),
+        'manifest' => (
+          '/manifest.webmanifest',
+          'application/manifest+json; charset=utf-8',
+        ),
+        _ => ('/${route.kind}', 'text/plain; charset=utf-8'),
+      };
+      b
+        ..writeln('      MetadataRouteDef(')
+        ..writeln("        path: '$path',")
+        ..writeln("        contentType: '$contentType',")
+        ..writeln('        build: $build,')
+        ..writeln('      ),');
+    }
+    b.writeln('    ],');
+  }
+
+  if (scan.pagesRoutes.isNotEmpty) {
+    b.writeln('    pagesRoutes: [');
+    for (final page in scan.pagesRoutes) {
+      b
+        ..writeln('      PagesRouteDef(')
+        ..writeln("        path: '${_escape(page.path)}',")
+        ..writeln('        page: ${imports.alias(page.file)}.page,')
+        ..writeln('      ),');
+    }
+    b.writeln('    ],');
+  }
+  if (scan.pagesApis.isNotEmpty) {
+    b.writeln('    pagesApis: [');
+    for (final api in scan.pagesApis) {
+      b.writeln(
+        "      ApiRouteDef(path: '${_escape(api.path)}', module: ${imports.alias(api.file)}.route),",
+      );
+    }
+    b.writeln('    ],');
+  }
+  if (scan.pagesApp case final file?) {
+    b.writeln('    pagesApp: ${imports.alias(file)}.app,');
+  }
+  if (scan.pagesNotFound case final file?) {
+    b.writeln('    pagesNotFound: ${imports.alias(file)}.notFoundPage,');
+  }
+  if (scan.pagesError case final file?) {
+    b.writeln('    pagesError: ${imports.alias(file)}.errorPage,');
+  }
+  if (scan.pagesDocument case final file?) {
+    b.writeln('    pagesDocument: ${imports.alias(file)}.document,');
   }
   b
     ..writeln('  );')
@@ -140,15 +265,104 @@ String _generateRoutes(ScanResult scan, String genDir) {
       '$b';
 }
 
+String _generateServerSources(ScanResult scan, String outDir) {
+  final imports = _Imports(outDir);
+  final refs = <String>[];
+  final seen = <String>{};
+  void addFile(String file, String member) {
+    final key = '$file::$member';
+    if (!seen.add(key)) return;
+    refs.add('${imports.alias(file)}.$member');
+  }
+
+  for (final page in scan.pages) {
+    addFile(page.pageFile, 'page');
+    for (final file in page.layoutFiles) {
+      addFile(file, 'layout');
+    }
+    for (final file in page.templateFiles) {
+      addFile(file, 'template');
+    }
+    for (final file in page.loadingFiles) {
+      addFile(file, 'loading');
+    }
+    for (final slot in page.slots.values) {
+      if (slot.pageFile case final file?) addFile(file, 'page');
+      if (slot.defaultFile case final file?) addFile(file, 'defaultPage');
+    }
+    for (final file in page.errorFiles) {
+      addFile(file, 'error');
+    }
+    for (final file in page.notFoundFiles) {
+      addFile(file, 'notFound');
+    }
+    if (page.loadingFile case final loading?) addFile(loading, 'loading');
+  }
+  for (final api in scan.apis) {
+    addFile(api.file, 'route');
+  }
+  for (final action in scan.actions) {
+    addFile(action.file, action.variableName);
+  }
+  for (final file in scan.rootLayouts) {
+    addFile(file, 'layout');
+  }
+  for (final file in scan.rootTemplates) {
+    addFile(file, 'template');
+  }
+  if (scan.globalError case final file?) addFile(file, 'error');
+  if (scan.globalErrorBoundary case final file?) addFile(file, 'globalError');
+  if (scan.globalNotFound case final file?) addFile(file, 'notFound');
+  if (scan.middleware case final file?) addFile(file, 'middleware');
+  for (final route in scan.metadataRoutes) {
+    addFile(route.file, route.variable);
+  }
+  for (final page in scan.pagesRoutes) {
+    addFile(page.file, 'page');
+  }
+  for (final api in scan.pagesApis) {
+    addFile(api.file, 'route');
+  }
+  if (scan.pagesApp case final file?) addFile(file, 'app');
+  if (scan.pagesNotFound case final file?) addFile(file, 'notFoundPage');
+  if (scan.pagesError case final file?) addFile(file, 'errorPage');
+  if (scan.pagesDocument case final file?) addFile(file, 'document');
+
+  final out = StringBuffer()
+    ..write(_generatedHeader)
+    ..writeln('/// Server-side route sources reachable from the application.')
+    ..writeln('///')
+    ..writeln(
+      '/// `lib/main.server.dart` imports this file so `jaspr_builder` can',
+    )
+    ..writeln(
+      '/// discover every `@client` component used by pages and layouts.',
+    )
+    ..writeln(imports.lines.join('\n'))
+    ..writeln()
+    ..writeln('List<Object?> collectServerSources() => <Object?>[');
+  for (final ref in refs) {
+    out.writeln('  $ref,');
+  }
+  out.writeln('];');
+  return out.toString();
+}
+
 String _generateI18n(ScannedI18n i18n) {
   final locales = i18n.messages.keys.toList()..sort();
   final b = StringBuffer()
     ..write(_generatedHeader)
     ..writeln('/// Supported locales discovered from `i18n/*.json`.')
-    ..writeln('const List<String> i18nLocales = <String>[${locales.map((l) => "'${_escape(l)}'").join(', ')}];')
+    ..writeln(
+      'const List<String> i18nLocales = <String>[${locales.map((l) => "'${_escape(l)}'").join(', ')}];',
+    )
     ..writeln()
-    ..writeln('/// Translation catalogs (flattened dotted keys) embedded for runtime use.')
-    ..writeln('const Map<String, Map<String, Object?>> i18nMessages = <String, Map<String, Object?>>{');
+    ..writeln(
+      '/// Translation catalogs (flattened dotted keys) embedded for runtime use.',
+    )
+    ..writeln(
+      'const Map<String, Map<String, Object?>> i18nMessages = <String, Map<String, Object?>>{',
+    );
   for (final locale in locales) {
     b.writeln("  '${_escape(locale)}': <String, Object?>{");
     final catalog = i18n.messages[locale]!;
@@ -187,36 +401,54 @@ String _generateRoutePaths(ScanResult scan) {
     final words = <String>[];
     final params = <String>[];
     final parts = <String>[];
+    final optionalParts = <int>{};
     for (final raw in page.path.split('/').where((s) => s.isNotEmpty)) {
-      if (raw.startsWith('[') && raw.endsWith(']')) {
-        final inner = raw.substring(1, raw.length - 1);
+      final optionalCatchAll = raw.startsWith('[[') && raw.endsWith(']]');
+      if (optionalCatchAll || (raw.startsWith('[') && raw.endsWith(']'))) {
+        final inner = optionalCatchAll
+            ? raw.substring(2, raw.length - 2)
+            : raw.substring(1, raw.length - 1);
         final catchAll = inner.startsWith('...');
         final param = catchAll ? inner.substring(3) : inner;
-        params.add(param);
+        params.add(optionalCatchAll ? '$param?' : param);
         words.add(param);
-        parts.add(
-          catchAll
-              ? '\${$param.split(\'/\').map(Uri.encodeComponent).join(\'/\')}'
-              : '\${Uri.encodeComponent($param)}',
-        );
+        if (optionalCatchAll) {
+          optionalParts.add(parts.length);
+          parts.add(
+            "\${$param == null || $param.isEmpty ? '' : '/\${$param.split('/').map(Uri.encodeComponent).join('/')}'}",
+          );
+        } else {
+          parts.add(
+            catchAll
+                ? '\${$param.split(\'/\').map(Uri.encodeComponent).join(\'/\')}'
+                : '\${Uri.encodeComponent($param)}',
+          );
+        }
       } else {
-        words.addAll(raw.split(RegExp(r'[^A-Za-z0-9]+')).where((w) => w.isNotEmpty));
+        words.addAll(
+          raw.split(RegExp(r'[^A-Za-z0-9]+')).where((w) => w.isNotEmpty),
+        );
         parts.add(_escape(raw));
       }
     }
     final name = _helperName(words);
     final existing = seen[name];
-    if (existing != null && existing != page.path) {
+    if (existing != null) {
+      if (existing == page.path) continue;
       throw CodegenException(
         'Route path helper name "$name" is generated for both "$existing" and "${page.path}". '
         'Rename one of the directories to disambiguate.',
       );
     }
     seen[name] = page.path;
+    final pathBody = [
+      for (var i = 0; i < parts.length; i++)
+        '${optionalParts.contains(i) ? '' : '/'}${parts[i]}',
+    ].join();
     helpers.add((
       name: name,
       params: params,
-      expression: "'${parts.isEmpty ? '/' : ''}${parts.map((part) => '/$part').join()}'",
+      expression: "'${parts.isEmpty ? '/' : pathBody}'",
     ));
   }
   final out = StringBuffer()
@@ -224,10 +456,21 @@ String _generateRoutePaths(ScanResult scan) {
     ..writeln('/// Type-safe path helpers for page routes.')
     ..writeln('abstract final class RoutePaths {');
   for (final helper in helpers) {
+    final signature = helper.params
+        .map(
+          (p) => p.endsWith('?')
+              ? 'String? ${p.substring(0, p.length - 1)}'
+              : 'String $p',
+        )
+        .join(', ');
+    final hasOptional = helper.params.any((p) => p.endsWith('?'));
+    final paramsSource = hasOptional
+        ? '[${helper.params.map((p) => p.endsWith('?') ? 'String? ${p.substring(0, p.length - 1)}' : 'String $p').join(', ')}]'
+        : signature;
     out.writeln(
       helper.params.isEmpty
           ? '  static const String ${helper.name} = ${helper.expression};'
-          : '  static String ${helper.name}(${helper.params.map((p) => 'String $p').join(', ')}) => ${helper.expression};',
+          : '  static String ${helper.name}($paramsSource) => ${helper.expression};',
     );
   }
   out.writeln('}');
@@ -243,7 +486,9 @@ String _helperName(List<String> words) {
   for (final word in cleaned.skip(1)) {
     name += word[0].toUpperCase() + word.substring(1);
   }
-  if (RegExp(r'^[0-9]').hasMatch(name)) name = 'route${name[0].toUpperCase()}${name.substring(1)}';
+  if (RegExp(r'^[0-9]').hasMatch(name)) {
+    name = 'route${name[0].toUpperCase()}${name.substring(1)}';
+  }
   if (_dartKeywords.contains(name)) name = '${name}Path';
   return name;
 }

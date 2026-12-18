@@ -8,7 +8,8 @@ class HttpException implements Exception {
   const HttpException(this.status, [this.message = '']);
 
   @override
-  String toString() => 'HttpException($status${message.isEmpty ? '' : ', $message'})';
+  String toString() =>
+      'HttpException($status${message.isEmpty ? '' : ', $message'})';
 }
 
 class NotFound extends HttpException {

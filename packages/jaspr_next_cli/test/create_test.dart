@@ -116,8 +116,8 @@ void main() {
         );
         expect(pubspec, isNot(contains('jaspr_tailwind')));
         expect(pubspec, isNot(contains('jaspr_router')));
-        expect(pubspec, isNot(contains('jaspr_builder')));
-        expect(pubspec, isNot(contains('build_web_compilers')));
+        expect(pubspec, contains('jaspr_builder:'));
+        expect(pubspec, contains('build_web_compilers:'));
         expect(pubspec, contains('path:'));
 
         final analysisOptions = File(
@@ -125,16 +125,26 @@ void main() {
         ).readAsStringSync();
         expect(analysisOptions, contains('package:lints/recommended.yaml'));
 
-        for (final removed in const [
+        for (final present in const [
           'lib/main.server.dart',
           'lib/main.server.options.dart',
           'lib/main.client.dart',
           'lib/main.client.options.dart',
+          'lib/components/counter.dart',
+          'lib/.jaspr_next/server_sources.g.dart',
+        ]) {
+          expect(
+            File(p.join(target, present)).existsSync(),
+            isTrue,
+            reason: '$present should exist',
+          );
+        }
+
+        for (final removed in const [
           'lib/app.dart',
           'lib/pages/home.dart',
           'lib/pages/about.dart',
           'lib/components/header.dart',
-          'lib/components/counter.dart',
           'lib/constants/theme.dart',
           'lib/features/home/home_loader.dart',
           'lib/services/post_repo.dart',

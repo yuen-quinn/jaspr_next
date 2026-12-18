@@ -5,7 +5,8 @@ extension _MiddlewareOps on _JasprNextServer {
   ///
   /// Returns a [ResponsePlan] to short-circuit the request, or `null` to
   /// continue with the (possibly rewritten) [path] / [segments].
-  Future<({ResponsePlan? plan, String path, List<String> segments})> _runMiddleware(
+  Future<({ResponsePlan? plan, String path, List<String> segments})>
+  _runMiddleware(
     MiddlewareModule module,
     ApiRequest ctx,
     String path,
@@ -25,7 +26,9 @@ extension _MiddlewareOps on _JasprNextServer {
       _mergeNextResponseHeaders(ctx, response);
       final location = response.redirectLocation;
       if (location == null || location.isEmpty) {
-        throw ArgumentError('NextResponse.redirect requires a destination URL.');
+        throw ArgumentError(
+          'NextResponse.redirect requires a destination URL.',
+        );
       }
       return (
         plan: RedirectPlan(response.redirectStatus ?? 307, location, ctx),

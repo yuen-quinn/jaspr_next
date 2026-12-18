@@ -17,6 +17,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "13.3.0"
+  archive:
+    dependency: transitive
+    description:
+      name: archive
+      sha256: "2fda90592c0afd219c5e285618a98da835cd10df38372666093d25dfe457a2d0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.7.1"
   args:
     dependency: transitive
     description:
@@ -33,6 +41,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.13.1"
+  bazel_worker:
+    dependency: transitive
+    description:
+      name: bazel_worker
+      sha256: "87cae9150fcf9942b8057e5f51c4848a3efde1289e97411e1c8f01e350120999"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.5"
   boolean_selector:
     dependency: transitive
     description:
@@ -81,6 +97,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.16.1"
+  build_web_compilers:
+    dependency: "direct dev"
+    description:
+      name: build_web_compilers
+      sha256: c99a9a9b0bbad90a8c957e4f5b048f5d6f4c46510fa4c799c205d024bca40d45
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.9.0"
   built_collection:
     dependency: transitive
     description:
@@ -305,6 +329,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.24.0-beta.3"
+  jaspr_builder:
+    dependency: "direct dev"
+    description:
+      name: jaspr_builder
+      sha256: "53fa2d8ad6de5211d46c9e821f70017eca12be7d2d0a58368f96ffc13d8fc7b0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.24.0-beta.3"
   jaspr_next:
     dependency: "direct main"
     description:
@@ -442,6 +474,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.5.3"
+  posix:
+    dependency: transitive
+    description:
+      name: posix
+      sha256: "613646d076944f3acc125830af935b48d4b8a57a388691547bbfd25b434f4d63"
+      url: "https://pub.dev"
+    source: hosted
+    version: "6.5.4"
   postgres:
     dependency: transitive
     description:
@@ -450,6 +490,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.7.2"
+  protobuf:
+    dependency: transitive
+    description:
+      name: protobuf
+      sha256: "13b6717366aa7ec3792dd62c19c7d33a785708224365f2db23c5ca01f1c1a0f2"
+      url: "https://pub.dev"
+    source: hosted
+    version: "6.1.0"
   pub_semver:
     dependency: transitive
     description:
@@ -482,6 +530,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.5.0"
+  scratch_space:
+    dependency: transitive
+    description:
+      name: scratch_space
+      sha256: "0b2f4843d40683b911d6386edba5ceb15d69c42c949e93e8a72b845a5453cb65"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.2.3"
   shelf:
     dependency: transitive
     description:
@@ -723,4 +779,4 @@ packages:
     source: hosted
     version: "3.1.4"
 sdks:
-  dart: ">=3.13.0 <4.0.0"
+  dart: ">=3.13.0 <3.15.0-z"

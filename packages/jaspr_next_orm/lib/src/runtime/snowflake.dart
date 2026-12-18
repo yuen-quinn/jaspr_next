@@ -15,7 +15,8 @@ final class SnowflakeConfig {
   final DateTime? epoch;
   final ClockBackoff clockBackoff;
 
-  int get epochMillis => (epoch ?? DateTime.utc(2024, 1, 1)).millisecondsSinceEpoch;
+  int get epochMillis =>
+      (epoch ?? DateTime.utc(2024, 1, 1)).millisecondsSinceEpoch;
 
   void validate() {
     if (nodeId < 0 || nodeId > 1023) {
@@ -41,7 +42,9 @@ final class Snowflake {
     var timestamp = _now();
     if (timestamp < _lastTimestamp) {
       if (config.clockBackoff == ClockBackoff.throwError) {
-        throw StateError('Clock moved backwards by ${_lastTimestamp - timestamp}ms.');
+        throw StateError(
+          'Clock moved backwards by ${_lastTimestamp - timestamp}ms.',
+        );
       }
       while (timestamp < _lastTimestamp) {
         sleep(const Duration(milliseconds: 1));

@@ -61,7 +61,12 @@ class NextResponse extends Response {
 
   /// Creates a custom short-circuit response with [status] and [body].
   NextResponse(int status, {Object? body, Map<String, String>? headers})
-    : this._(NextResponseType.response, statusCode: status, body: body, headers: headers);
+    : this._(
+        NextResponseType.response,
+        statusCode: status,
+        body: body,
+        headers: headers,
+      );
 
   /// Continues routing to the matched page/API route.
   ///
@@ -77,28 +82,38 @@ class NextResponse extends Response {
 
   /// Rewrites the request internally to [destination] while keeping the
   /// browser URL unchanged.
-  factory NextResponse.rewrite(Object destination, {NextRequestInit? request}) =>
-      NextResponse._(
-        NextResponseType.rewrite,
-        statusCode: 200,
-        destination: destination,
-        requestHeaders: request?.headers,
-        hasRequestInit: request != null,
-      );
+  factory NextResponse.rewrite(
+    Object destination, {
+    NextRequestInit? request,
+  }) => NextResponse._(
+    NextResponseType.rewrite,
+    statusCode: 200,
+    destination: destination,
+    requestHeaders: request?.headers,
+    hasRequestInit: request != null,
+  );
 
   /// Redirects the client to [url]. [status] defaults to `307`.
   factory NextResponse.redirect(Object url, {int status = 307}) {
     if (status < 300 || status > 399) {
-      throw ArgumentError.value(status, 'status', 'Redirect status must be in 300..399.');
+      throw ArgumentError.value(
+        status,
+        'status',
+        'Redirect status must be in 300..399.',
+      );
     }
     final parsed = switch (url) {
-      NextURL url => url.toUri(),
-      Uri url => url,
-      String value => Uri.tryParse(value),
+      final NextURL url => url.toUri(),
+      final Uri url => url,
+      final String value => Uri.tryParse(value),
       _ => null,
     };
     if (parsed == null) {
-      throw ArgumentError.value(url, 'url', 'Must be a String, Uri or NextURL.');
+      throw ArgumentError.value(
+        url,
+        'url',
+        'Must be a String, Uri or NextURL.',
+      );
     }
     return NextResponse._(
       NextResponseType.redirect,
@@ -126,17 +141,17 @@ class NextResponse extends Response {
   /// Target URL of [NextResponse.redirect] as a `Location` header value.
   String? get redirectLocation => switch (_destination) {
     null => null,
-    NextURL url => url.href,
-    Uri url => url.toString(),
+    final NextURL url => url.href,
+    final Uri url => url.toString(),
     _ => '$_destination',
   };
 
   /// Target of [NextResponse.rewrite] (possibly relative).
   Uri? get rewriteTarget => switch (_destination) {
     null => null,
-    NextURL url => url.toUri(),
-    Uri url => url,
-    String value => Uri.tryParse(value),
+    final NextURL url => url.toUri(),
+    final Uri url => url,
+    final String value => Uri.tryParse(value),
     _ => null,
   };
 

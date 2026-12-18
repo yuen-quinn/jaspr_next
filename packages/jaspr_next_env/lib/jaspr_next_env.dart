@@ -12,5 +12,6 @@
 library;
 
 export 'src/dotenv.dart' show expandEnvVariables, parseDotenv;
-export 'src/env.dart' show Env, EnvException, EnvNotFoundException, env, envOrNull;
+export 'src/env.dart'
+    show Env, EnvException, EnvNotFoundException, env, envOrNull;
 export 'src/loader.dart' show loadEnvConfig, loadEnvFile;

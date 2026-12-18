@@ -7,6 +7,7 @@ import 'package:args/command_runner.dart';
 import 'package:jaspr_next_env/jaspr_next_env.dart';
 import 'package:path/path.dart' as p;
 
+import 'client_build.dart';
 import 'create.dart';
 import 'generator.dart';
 import 'model.dart';
@@ -17,7 +18,11 @@ const _missingServer =
     '[jaspr_next] Missing bin/server.dart. It should call '
     'runJasprNext(config: config, manifest: buildManifest()) or orm.serveWithOrm(...).';
 
-Map<String, String> _projectEnv(String root, {required bool dev, bool log = false}) {
+Map<String, String> _projectEnv(
+  String root, {
+  required bool dev,
+  bool log = false,
+}) {
   return loadEnvConfig(
     root,
     dev: dev,
@@ -27,15 +32,19 @@ Map<String, String> _projectEnv(String root, {required bool dev, bool log = fals
 }
 
 Future<void> runCli(List<String> args) async {
-  final runner = CommandRunner<int>('jaspr_next', 'jaspr_next: Next.js-style backend framework for Jaspr.')
-    ..addCommand(_codegenCommand())
-    ..addCommand(_routesCommand())
-    ..addCommand(_devCommand())
-    ..addCommand(_buildCommand())
-    ..addCommand(_startCommand())
-    ..addCommand(_tailwindCommand())
-    ..addCommand(_dbCommand())
-    ..addCommand(_createCommand());
+  final runner =
+      CommandRunner<int>(
+          'jaspr_next',
+          'jaspr_next: Next.js-style backend framework for Jaspr.',
+        )
+        ..addCommand(_codegenCommand())
+        ..addCommand(_routesCommand())
+        ..addCommand(_devCommand())
+        ..addCommand(_buildCommand())
+        ..addCommand(_startCommand())
+        ..addCommand(_tailwindCommand())
+        ..addCommand(_dbCommand())
+        ..addCommand(_createCommand());
   try {
     final code = await runner.run(args);
     if (code != null) exitCode = code;
@@ -58,10 +67,18 @@ final class _FnCommand extends Command<int> {
     required Future<int> Function(ArgResults args) run,
   }) : _run = run {
     if (rootOption) {
-      argParser.addOption('root', help: 'Project root directory.', defaultsTo: '.');
+      argParser.addOption(
+        'root',
+        help: 'Project root directory.',
+        defaultsTo: '.',
+      );
     }
     if (appDirOption) {
-      argParser.addOption('app-dir', help: 'Directory containing routes.', defaultsTo: 'lib/app');
+      argParser.addOption(
+        'app-dir',
+        help: 'Directory containing routes.',
+        defaultsTo: 'lib/app',
+      );
     }
     configure?.call(argParser);
   }
@@ -76,14 +93,19 @@ final class _FnCommand extends Command<int> {
   Future<int> run() => _run(argResults!);
 }
 
-String _root(ArgResults args) => p.normalize(p.absolute(args['root'] as String));
+String _root(ArgResults args) =>
+    p.normalize(p.absolute(args['root'] as String));
 
 _FnCommand _dbCommand() => _FnCommand(
   'db',
   'Run lib/db.dart commands: generate, migrate, rollback, status, reset.',
   configure: (parser) => parser
     ..addFlag('force', help: 'Forward --force to db.dart.', negatable: false)
-    ..addFlag('dry-run', help: 'Forward --dry-run to db.dart.', negatable: false)
+    ..addFlag(
+      'dry-run',
+      help: 'Forward --dry-run to db.dart.',
+      negatable: false,
+    )
     ..addFlag(
       'allow-destructive',
       help: 'Forward --allow-destructive to db.dart.',
@@ -152,14 +174,25 @@ _FnCommand _routesCommand() => _FnCommand(
     final result = scanProject(_root(args), appDir: args['app-dir'] as String);
     stdout.writeln('PAGES');
     for (final page in result.pages) {
-      stdout.writeln('  ${page.path.padRight(32)} ${result.rel(page.pageFile)}');
+      stdout.writeln(
+        '  ${page.path.padRight(32)} ${result.rel(page.pageFile)}',
+      );
     }
     for (final (title, lines) in [
       (
         'API ROUTES',
-        [for (final api in result.apis) '  ${api.path.padRight(32)} ${result.rel(api.file)}'],
+        [
+          for (final api in result.apis)
+            '  ${api.path.padRight(32)} ${result.rel(api.file)}',
+        ],
       ),
-      ('ACTIONS', [for (final a in result.actions) '  ${a.variableName}  ${result.rel(a.file)}']),
+      (
+        'ACTIONS',
+        [
+          for (final a in result.actions)
+            '  ${a.variableName}  ${result.rel(a.file)}',
+        ],
+      ),
     ]) {
       if (lines.isEmpty) continue;
       stdout.writeln(title);
@@ -221,12 +254,26 @@ _FnCommand _devCommand() {
           exitCode = 1;
           return;
         }
-        final dill = p.join(root, '.jaspr_next', 'dev_server.dill');
-        final compile = await Process.run(
-          Platform.resolvedExecutable,
-          ['compile', 'kernel', entry, '-o', dill],
-          workingDirectory: root,
+        final clientCode = await runClientBuild(
+          root: root,
+          assetDir: Directory(p.join(root, 'web')),
+          release: true,
+          log: false,
         );
+        if (clientCode != 0) {
+          stderr.writeln(
+            '[jaspr_next] Client build failed (exit $clientCode).',
+          );
+          return;
+        }
+        final dill = p.join(root, '.jaspr_next', 'dev_server.dill');
+        final compile = await Process.run(Platform.resolvedExecutable, [
+          'compile',
+          'kernel',
+          entry,
+          '-o',
+          dill,
+        ], workingDirectory: root);
         if (compile.exitCode != 0) {
           stderr
             ..writeln('[jaspr_next] Compilation failed:')
@@ -238,14 +285,19 @@ _FnCommand _devCommand() {
           Platform.resolvedExecutable,
           [dill],
           workingDirectory: root,
-          environment: _projectEnv(root, dev: true, log: !loggedEnv),
+          environment: {
+            ..._projectEnv(root, dev: true, log: !loggedEnv),
+            'JASPR_NEXT_DEV': '1',
+          },
           includeParentEnvironment: false,
           mode: ProcessStartMode.inheritStdio,
         );
         loggedEnv = true;
         unawaited(
           child!.exitCode.then((code) {
-            if (child != null) stderr.writeln('[jaspr_next] Server exited with code $code');
+            if (child != null) {
+              stderr.writeln('[jaspr_next] Server exited with code $code');
+            }
           }),
         );
       }
@@ -253,6 +305,7 @@ _FnCommand _devCommand() {
       void onEvent(FileSystemEvent event) {
         final normalized = p.normalize(p.absolute(event.path));
         if (!normalized.endsWith('.dart') ||
+            normalized.endsWith('.options.dart') ||
             ['.jaspr_next', '.dart_tool', 'build'].any(
               (dir) => normalized.contains('${p.separator}$dir${p.separator}'),
             )) {
@@ -265,7 +318,9 @@ _FnCommand _devCommand() {
           try {
             if (regenerate()) {
               if (!await runTailwindBuild(root, verbose: false)) {
-                stderr.writeln('[jaspr_next] Tailwind build failed; keeping previous CSS.');
+                stderr.writeln(
+                  '[jaspr_next] Tailwind build failed; keeping previous CSS.',
+                );
               }
               await stopServer();
               await startServer();
@@ -282,11 +337,15 @@ _FnCommand _devCommand() {
       final watchDirs = {p.join(root, appDir), p.join(root, 'lib')};
       for (final path in watchDirs) {
         final dir = Directory(path);
-        if (dir.existsSync()) subscriptions.add(dir.watch(recursive: true).listen(onEvent));
+        if (dir.existsSync()) {
+          subscriptions.add(dir.watch(recursive: true).listen(onEvent));
+        }
       }
       subscriptions.add(
         Directory(root).watch().listen((event) {
-          if (p.basename(event.path) == 'jaspr_next.config.dart') onEvent(event);
+          if (p.basename(event.path) == 'jaspr_next.config.dart') {
+            onEvent(event);
+          }
         }),
       );
       final completer = Completer<int>();
@@ -314,18 +373,28 @@ _FnCommand _buildCommand() => _FnCommand(
   appDirOption: true,
   configure: (parser) => parser.addFlag(
     'skip-prerender',
-    help: 'Skip prerendering (useful in Docker/CI builds without database access).',
+    help:
+        'Skip prerendering (useful in Docker/CI builds without database access).',
     negatable: false,
   ),
   run: (args) async {
     final root = _root(args);
-    generateProject(scanProject(root, appDir: args['app-dir'] as String));
+    final scan = scanProject(root, appDir: args['app-dir'] as String);
+    generateProject(scan);
     if (!await runTailwindBuild(root)) return 1;
     if (!File(p.join(root, 'bin', 'server.dart')).existsSync()) {
       stderr.writeln(_missingServer);
       return 1;
     }
-    final buildDir = Directory(p.join(root, 'build', 'jaspr_next'))..createSync(recursive: true);
+    final buildDir = Directory(p.join(root, 'build', 'jaspr_next'))
+      ..createSync(recursive: true);
+    final clientCode = await runClientBuild(
+      root: root,
+      assetDir: Directory(p.join(buildDir.path, 'web')),
+      release: true,
+      log: true,
+    );
+    if (clientCode != 0) return clientCode;
     final output = p.join(buildDir.path, 'server');
     stdout.writeln('[jaspr_next] Compiling server...');
     final process = await Process.start(
@@ -362,7 +431,9 @@ _FnCommand _buildCommand() => _FnCommand(
       prerender.stderr.transform(utf8.decoder).listen(errBuffer.write);
       int prerenderCode;
       try {
-        prerenderCode = await prerender.exitCode.timeout(const Duration(seconds: 60));
+        prerenderCode = await prerender.exitCode.timeout(
+          const Duration(seconds: 60),
+        );
       } on TimeoutException {
         prerender.kill(ProcessSignal.sigkill);
         stderr.writeln(
@@ -378,8 +449,20 @@ _FnCommand _buildCommand() => _FnCommand(
         return prerenderCode;
       }
     }
+    final clientJs = File(p.join(buildDir.path, 'web', 'main.client.dart.js'));
+    final clientSize = clientJs.existsSync()
+        ? '${(clientJs.lengthSync() / 1024).toStringAsFixed(1)} KB'
+        : 'none';
     stdout
-      ..writeln('[jaspr_next] Build complete: ${p.relative(buildDir.path, from: root)}')
+      ..writeln(
+        '[jaspr_next] Routes: ${scan.pages.length} page(s), '
+        '${scan.apis.length} API route(s)'
+        '${scan.pagesRoutes.isEmpty ? '' : ', ${scan.pagesRoutes.length} pages-router page(s)'}.',
+      )
+      ..writeln('[jaspr_next] Client bundle: $clientSize')
+      ..writeln(
+        '[jaspr_next] Build complete: ${p.relative(buildDir.path, from: root)}',
+      )
       ..writeln('[jaspr_next] Run with `jaspr_next start`.');
     return 0;
   },
@@ -392,7 +475,9 @@ _FnCommand _startCommand() => _FnCommand(
     final buildDir = p.join(_root(args), 'build', 'jaspr_next');
     final executable = p.join(buildDir, 'server');
     if (!File(executable).existsSync()) {
-      stderr.writeln('[jaspr_next] No build found at $executable. Run `jaspr_next build` first.');
+      stderr.writeln(
+        '[jaspr_next] No build found at $executable. Run `jaspr_next build` first.',
+      );
       return 1;
     }
     final process = await Process.start(
@@ -403,7 +488,9 @@ _FnCommand _startCommand() => _FnCommand(
       includeParentEnvironment: false,
       mode: ProcessStartMode.inheritStdio,
     );
-    ProcessSignal.sigint.watch().listen((_) => process.kill(ProcessSignal.sigterm));
+    ProcessSignal.sigint.watch().listen(
+      (_) => process.kill(ProcessSignal.sigterm),
+    );
     return process.exitCode;
   },
 );
@@ -413,11 +500,21 @@ _FnCommand _createCommand() => _FnCommand(
   'Create a new jaspr_next app with Riverpod and Tailwind defaults.',
   rootOption: false,
   configure: (parser) => parser
-    ..addOption('framework-path', help: 'Path to the jaspr_next repository root (uses local path dependencies).')
-    ..addFlag('force', negatable: false, help: 'Write into a non-empty directory.'),
+    ..addOption(
+      'framework-path',
+      help:
+          'Path to the jaspr_next repository root (uses local path dependencies).',
+    )
+    ..addFlag(
+      'force',
+      negatable: false,
+      help: 'Write into a non-empty directory.',
+    ),
   run: (args) async {
     if (args.rest.isEmpty) {
-      stderr.writeln('Usage: jaspr_next create <directory> [--framework-path <path>] [--force]');
+      stderr.writeln(
+        'Usage: jaspr_next create <directory> [--framework-path <path>] [--force]',
+      );
       return 64;
     }
     final target = args.rest.first;
@@ -454,7 +551,10 @@ _FnCommand _tailwindCommand() => _FnCommand(
 void _copyDirectory(Directory source, Directory target) {
   target.createSync(recursive: true);
   for (final entry in source.listSync(recursive: true)) {
-    final destination = p.join(target.path, p.relative(entry.path, from: source.path));
+    final destination = p.join(
+      target.path,
+      p.relative(entry.path, from: source.path),
+    );
     if (entry is Directory) {
       Directory(destination).createSync(recursive: true);
     } else if (entry is File) {

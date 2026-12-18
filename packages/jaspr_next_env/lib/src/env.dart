@@ -14,7 +14,8 @@ class EnvException implements Exception {
 
 /// Thrown when a required environment variable is not defined.
 final class EnvNotFoundException extends EnvException {
-  EnvNotFoundException(this.key) : super('Environment variable "$key" is not defined.');
+  EnvNotFoundException(this.key)
+    : super('Environment variable "$key" is not defined.');
 
   final String key;
 }
@@ -92,11 +93,8 @@ final class Env {
   String require(String key) => get(key);
 
   /// Returns a copy with [overrides] applied on top of [values].
-  Env withValues(Map<String, String> overrides) => Env(
-    {...values, ...overrides},
-    files: files,
-    fileValues: fileValues,
-  );
+  Env withValues(Map<String, String> overrides) =>
+      Env({...values, ...overrides}, files: files, fileValues: fileValues);
 }
 
 /// Returns the value of [key] from the active environment.

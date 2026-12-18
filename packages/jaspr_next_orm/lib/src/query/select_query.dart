@@ -28,7 +28,9 @@ abstract class SelectQuery<R> implements QuerySpec<R> {
     final rows = await session.fetch<R>(this);
     if (includes.isEmpty || rows.isEmpty) return rows;
     if (projectionExpressions != null) {
-      throw StateError('include() cannot be combined with select() projections.');
+      throw StateError(
+        'include() cannot be combined with select() projections.',
+      );
     }
     final attached = await session.attachIncludes(rows, includes);
     return [for (final row in attached) row as R];
@@ -48,7 +50,8 @@ abstract class SelectQuery<R> implements QuerySpec<R> {
     }
   }
 
-  Future<int> count({OrmSession? session}) => (session ?? OrmSession.current).countQuery(this);
+  Future<int> count({OrmSession? session}) =>
+      (session ?? OrmSession.current).countQuery(this);
 
   /// Offset pagination (1-based [page]).
   ///
@@ -96,11 +99,13 @@ abstract class SelectQuery<R> implements QuerySpec<R> {
     }
   }
 
-  String toSql({OrmSession? session}) => (session ?? OrmSession.current).previewSql(this);
+  String toSql({OrmSession? session}) =>
+      (session ?? OrmSession.current).previewSql(this);
 
   /// SQL plus bind parameters (hidden columns redacted as `***`).
-  ({String sql, List<Object?> parameters}) toSqlWithParams({OrmSession? session}) =>
-      (session ?? OrmSession.current).preview(this);
+  ({String sql, List<Object?> parameters}) toSqlWithParams({
+    OrmSession? session,
+  }) => (session ?? OrmSession.current).preview(this);
 
   /// Runs `EXPLAIN` for this query and returns the plan as text.
   Future<String> explain({bool analyze = false, OrmSession? session}) =>
@@ -127,7 +132,9 @@ abstract class SelectQuery<R> implements QuerySpec<R> {
     if (limitCount != null) writer.write(' LIMIT $limitCount');
     if (offsetCount != null) writer.write(' OFFSET $offsetCount');
     if (lockMode != null) {
-      writer.write(lockMode == LockMode.forUpdate ? ' FOR UPDATE' : ' FOR SHARE');
+      writer.write(
+        lockMode == LockMode.forUpdate ? ' FOR UPDATE' : ' FOR SHARE',
+      );
       if (skipLocked) writer.write(' SKIP LOCKED');
       if (noWait) writer.write(' NOWAIT');
     }

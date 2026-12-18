@@ -15,23 +15,22 @@ class _Res {
     return values == null || values.isEmpty ? null : values.first;
   }
 
-  List<String> headerAll(String name) => headers[name.toLowerCase()] ?? const [];
+  List<String> headerAll(String name) =>
+      headers[name.toLowerCase()] ?? const [];
 
   Map<String, dynamic> json() => jsonDecode(bodyText) as Map<String, dynamic>;
 }
 
-Handler _handler({
-  required RouteManifest manifest,
-  JasprNextConfig? config,
-}) => createJasprNextHandler(
-  config:
-      config ??
-      const JasprNextConfig(
-        webDir: '/nonexistent-next-jaspr-web',
-        prerenderDir: '/nonexistent-next-jaspr-prerender',
-      ),
-  manifest: manifest,
-);
+Handler _handler({required RouteManifest manifest, JasprNextConfig? config}) =>
+    createJasprNextHandler(
+      config:
+          config ??
+          const JasprNextConfig(
+            webDir: '/nonexistent-next-jaspr-web',
+            prerenderDir: '/nonexistent-next-jaspr-prerender',
+          ),
+      manifest: manifest,
+    );
 
 Future<_Res> _send(
   Handler handler,
@@ -41,16 +40,21 @@ Future<_Res> _send(
   Object? body,
 }) async {
   final response = await handler(
-    Request(method, Uri.parse('http://localhost$path'), headers: headers, body: body),
+    Request(
+      method,
+      Uri.parse('http://localhost$path'),
+      headers: headers,
+      body: body,
+    ),
   );
-  return _Res(response.statusCode, response.headersAll, await response.readAsString());
+  return _Res(
+    response.statusCode,
+    response.headersAll,
+    await response.readAsString(),
+  );
 }
 
-ApiRouteDef _api(
-  String path, {
-  ApiFn? get,
-  ApiFn? post,
-}) => ApiRouteDef(
+ApiRouteDef _api(String path, {ApiFn? get, ApiFn? post}) => ApiRouteDef(
   path: path,
   module: ApiRouteModule(
     get: get ?? (req) async => ApiResponse.json({'path': req.path}),
@@ -61,7 +65,9 @@ ApiRouteDef _api(
 void main() {
   group('NextURL', () {
     test('parses and mutates pathname, query and hash', () {
-      final url = NextURL.parse('http://localhost:8080/blog/hello?tag=a&tag=b#top');
+      final url = NextURL.parse(
+        'http://localhost:8080/blog/hello?tag=a&tag=b#top',
+      );
       expect(url.pathname, '/blog/hello');
       expect(url.hostname, 'localhost');
       expect(url.host, 'localhost:8080');
@@ -79,7 +85,10 @@ void main() {
       expect(url.pathname, '/login');
       expect(url.searchParams.get('next'), '/blog');
       expect(url.searchParams.getAll('tag'), ['a', 'b', 'c']);
-      expect(url.href, 'http://localhost:8080/login?tag=a&tag=b&tag=c&next=%2Fblog#section');
+      expect(
+        url.href,
+        'http://localhost:8080/login?tag=a&tag=b&tag=c&next=%2Fblog#section',
+      );
     });
 
     test('clone is detached and relative URLs resolve against base', () {
@@ -103,7 +112,10 @@ void main() {
 
   group('NextHeaders and cookies', () {
     test('headers are case-insensitive and implement Map', () {
-      final headers = NextHeaders({'X-Test': 'one', 'content-type': 'text/plain'});
+      final headers = NextHeaders({
+        'X-Test': 'one',
+        'content-type': 'text/plain',
+      });
       expect(headers.get('x-test'), 'one');
       expect(headers['X-TEST'], 'one');
       expect(headers.has('Content-Type'), isTrue);
@@ -180,10 +192,7 @@ void main() {
         () => MiddlewareModule((req) async => null, matcher: 42),
         returnsNormally,
       );
-      expect(
-        () => MiddlewareMatcherSet.compile(42),
-        throwsArgumentError,
-      );
+      expect(() => MiddlewareMatcherSet.compile(42), throwsArgumentError);
       expect(
         () => MiddlewareMatcherSet.compile([
           const MiddlewareMatcher(
@@ -195,54 +204,67 @@ void main() {
       );
       expect(
         () => MiddlewareMatcherSet.fromModule(
-          MiddlewareModule((req) async => null, matcher: '/a', config: const MiddlewareConfig()),
+          MiddlewareModule(
+            (req) async => null,
+            matcher: '/a',
+            config: const MiddlewareConfig(),
+          ),
         ),
         throwsArgumentError,
       );
     });
 
-    test('has and missing conditions match headers, cookies, query and host', () {
-      final request = NextRequest(
-        Request(
-          'GET',
-          Uri.parse('http://example.com/api/items?role=admin&role=owner'),
-          headers: {'x-api-key': 'key123', 'cookie': 'session=ok'},
-        ),
-        path: '/api/items',
-      );
-      final set = MiddlewareMatcherSet.compile([
-        const MiddlewareMatcher(
-          '/api/:path*',
-          has: [
-            MiddlewareCondition.header('x-api-key', value: r'^key\d+$'),
-            MiddlewareCondition.cookie('session', value: r'^ok$'),
-            MiddlewareCondition.query('role', value: 'owner'),
-          ],
-          missing: [MiddlewareCondition.query('debug')],
-        ),
-      ]);
-      expect(set.matches(request), isTrue);
-
-      final noSession = MiddlewareMatcherSet.compile([
-        const MiddlewareMatcher('/api/:path*', has: [MiddlewareCondition.cookie('session')]),
-      ]);
-      expect(noSession.matches(request), isTrue);
-      expect(
-        MiddlewareMatcherSet.compile([
+    test(
+      'has and missing conditions match headers, cookies, query and host',
+      () {
+        final request = NextRequest(
+          Request(
+            'GET',
+            Uri.parse('http://example.com/api/items?role=admin&role=owner'),
+            headers: {'x-api-key': 'key123', 'cookie': 'session=ok'},
+          ),
+          path: '/api/items',
+        );
+        final set = MiddlewareMatcherSet.compile([
           const MiddlewareMatcher(
             '/api/:path*',
-            has: [MiddlewareCondition.header('x-api-key', value: 'nope')],
+            has: [
+              MiddlewareCondition.header('x-api-key', value: r'^key\d+$'),
+              MiddlewareCondition.cookie('session', value: r'^ok$'),
+              MiddlewareCondition.query('role', value: 'owner'),
+            ],
+            missing: [MiddlewareCondition.query('debug')],
           ),
-        ]).matches(request),
-        isFalse,
-      );
-      expect(
-        MiddlewareMatcherSet.compile([
-          const MiddlewareMatcher('/:path*', missing: [MiddlewareCondition.host('example\\.com')]),
-        ]).matches(request),
-        isFalse,
-      );
-    });
+        ]);
+        expect(set.matches(request), isTrue);
+
+        final noSession = MiddlewareMatcherSet.compile([
+          const MiddlewareMatcher(
+            '/api/:path*',
+            has: [MiddlewareCondition.cookie('session')],
+          ),
+        ]);
+        expect(noSession.matches(request), isTrue);
+        expect(
+          MiddlewareMatcherSet.compile([
+            const MiddlewareMatcher(
+              '/api/:path*',
+              has: [MiddlewareCondition.header('x-api-key', value: 'nope')],
+            ),
+          ]).matches(request),
+          isFalse,
+        );
+        expect(
+          MiddlewareMatcherSet.compile([
+            const MiddlewareMatcher(
+              '/:path*',
+              missing: [MiddlewareCondition.host('example\\.com')],
+            ),
+          ]).matches(request),
+          isFalse,
+        );
+      },
+    );
   });
 
   group('middleware pipeline', () {
@@ -265,51 +287,54 @@ void main() {
       expect(res.json(), {'path': '/api/thing'});
     });
 
-    test('request header and cookie mutation reaches API and page contexts', () async {
-      final handler = _handler(
-        manifest: RouteManifest(
-          middleware: MiddlewareModule((req) async {
-            req.headers.set('x-user', 'alice');
-            req.headers.delete('x-remove-me');
-            req.cookies.set('role', 'admin');
-            req.cookies.delete('stale');
-            return NextResponse.next();
-          }),
-          apis: [
-            _api(
-              '/api/echo',
-              post: (req) async => ApiResponse.json({
-                'user': req.header('x-user'),
-                'removed': req.header('x-remove-me'),
-                'role': req.cookies['role'],
-                'stale': req.cookies['stale'],
-                'cookieHeader': req.headers.get('cookie'),
-                'body': await req.json(),
-              }),
-            ),
-          ],
-        ),
-      );
-      final res = await _send(
-        handler,
-        'POST',
-        '/api/echo',
-        headers: {
-          'x-remove-me': 'yes',
-          'cookie': 'stale=1; keep=yes',
-          'content-type': 'application/json',
-        },
-        body: '{"hello":"world"}',
-      );
-      expect(res.statusCode, 200);
-      final data = res.json();
-      expect(data['user'], 'alice');
-      expect(data['removed'], isNull);
-      expect(data['role'], 'admin');
-      expect(data['stale'], isNull);
-      expect(data['cookieHeader'], 'keep=yes; role=admin');
-      expect(data['body'], {'hello': 'world'});
-    });
+    test(
+      'request header and cookie mutation reaches API and page contexts',
+      () async {
+        final handler = _handler(
+          manifest: RouteManifest(
+            middleware: MiddlewareModule((req) async {
+              req.headers.set('x-user', 'alice');
+              req.headers.delete('x-remove-me');
+              req.cookies.set('role', 'admin');
+              req.cookies.delete('stale');
+              return NextResponse.next();
+            }),
+            apis: [
+              _api(
+                '/api/echo',
+                post: (req) async => ApiResponse.json({
+                  'user': req.header('x-user'),
+                  'removed': req.header('x-remove-me'),
+                  'role': req.cookies['role'],
+                  'stale': req.cookies['stale'],
+                  'cookieHeader': req.headers.get('cookie'),
+                  'body': await req.json(),
+                }),
+              ),
+            ],
+          ),
+        );
+        final res = await _send(
+          handler,
+          'POST',
+          '/api/echo',
+          headers: {
+            'x-remove-me': 'yes',
+            'cookie': 'stale=1; keep=yes',
+            'content-type': 'application/json',
+          },
+          body: '{"hello":"world"}',
+        );
+        expect(res.statusCode, 200);
+        final data = res.json();
+        expect(data['user'], 'alice');
+        expect(data['removed'], isNull);
+        expect(data['role'], 'admin');
+        expect(data['stale'], isNull);
+        expect(data['cookieHeader'], 'keep=yes; role=admin');
+        expect(data['body'], {'hello': 'world'});
+      },
+    );
 
     test('NextRequestInit headers are merged explicitly', () async {
       final handler = _handler(
@@ -369,74 +394,82 @@ void main() {
       expect(res.bodyText, contains('acme|test|acme'));
     });
 
-    test('NextResponse.redirect supports status, headers, cookies and NextURL', () async {
-      final handler = _handler(
-        manifest: RouteManifest(
-          middleware: MiddlewareModule((req) async {
-            if (req.nextUrl.pathname == '/old') {
-              return NextResponse.redirect('/new?from=old');
-            }
-            if (req.nextUrl.pathname == '/login-required') {
-              final res = NextResponse.redirect(
-                req.nextUrl.clone()..pathname = '/login',
-                status: 301,
-              );
-              res.headers.set('x-reason', 'auth');
-              res.cookies.set('returnTo', req.nextUrl.pathname);
-              return res;
-            }
-            return NextResponse.next();
-          }),
-          apis: [_api('/api/thing')],
-        ),
-      );
-      final old = await _send(handler, 'GET', '/old');
-      expect(old.statusCode, 307);
-      expect(old.header('location'), '/new?from=old');
+    test(
+      'NextResponse.redirect supports status, headers, cookies and NextURL',
+      () async {
+        final handler = _handler(
+          manifest: RouteManifest(
+            middleware: MiddlewareModule((req) async {
+              if (req.nextUrl.pathname == '/old') {
+                return NextResponse.redirect('/new?from=old');
+              }
+              if (req.nextUrl.pathname == '/login-required') {
+                final res = NextResponse.redirect(
+                  req.nextUrl.clone()..pathname = '/login',
+                  status: 301,
+                );
+                res.headers.set('x-reason', 'auth');
+                res.cookies.set('returnTo', req.nextUrl.pathname);
+                return res;
+              }
+              return NextResponse.next();
+            }),
+            apis: [_api('/api/thing')],
+          ),
+        );
+        final old = await _send(handler, 'GET', '/old');
+        expect(old.statusCode, 307);
+        expect(old.header('location'), '/new?from=old');
 
-      final login = await _send(handler, 'GET', '/login-required');
-      expect(login.statusCode, 301);
-      expect(login.header('location'), 'http://localhost/login');
-      expect(login.header('x-reason'), 'auth');
-      expect(login.headerAll('set-cookie'), ['returnTo=/login-required; Path=/']);
-    });
+        final login = await _send(handler, 'GET', '/login-required');
+        expect(login.statusCode, 301);
+        expect(login.header('location'), 'http://localhost/login');
+        expect(login.header('x-reason'), 'auth');
+        expect(login.headerAll('set-cookie'), [
+          'returnTo=/login-required; Path=/',
+        ]);
+      },
+    );
 
-    test('NextResponse.rewrite routes internally while preserving browser URL', () async {
-      final handler = _handler(
-        manifest: RouteManifest(
-          middleware: MiddlewareModule((req) async {
-            if (req.nextUrl.pathname == '/old-api') {
-              return NextResponse.rewrite(
-                req.nextUrl.clone()
-                  ..pathname = '/api/items/42'
-                  ..searchParams.set('view', 'full'),
-              );
-            }
-            return NextResponse.next();
-          }),
-          apis: [
-            _api(
-              '/api/items/[id]',
-              get: (req) async => ApiResponse.json({
-                'id': req.params['id'],
-                'view': req.query['view'],
-                'queryAll': req.queryAll('view'),
-                'path': req.path,
-                'originalUrl': req.uri.path,
-              }),
-            ),
-          ],
-        ),
-      );
-      final res = await _send(handler, 'GET', '/old-api?ignored=1');
-      expect(res.statusCode, 200);
-      expect(res.header('location'), isNull);
-      expect(res.json()['id'], '42');
-      expect(res.json()['view'], 'full');
-      expect(res.json()['queryAll'], ['full']);
-      expect(res.json()['path'], '/api/items/42');
-      expect(res.json()['originalUrl'], '/old-api');
-    });
+    test(
+      'NextResponse.rewrite routes internally while preserving browser URL',
+      () async {
+        final handler = _handler(
+          manifest: RouteManifest(
+            middleware: MiddlewareModule((req) async {
+              if (req.nextUrl.pathname == '/old-api') {
+                return NextResponse.rewrite(
+                  req.nextUrl.clone()
+                    ..pathname = '/api/items/42'
+                    ..searchParams.set('view', 'full'),
+                );
+              }
+              return NextResponse.next();
+            }),
+            apis: [
+              _api(
+                '/api/items/[id]',
+                get: (req) async => ApiResponse.json({
+                  'id': req.params['id'],
+                  'view': req.query['view'],
+                  'queryAll': req.queryAll('view'),
+                  'path': req.path,
+                  'originalUrl': req.uri.path,
+                }),
+              ),
+            ],
+          ),
+        );
+        final res = await _send(handler, 'GET', '/old-api?ignored=1');
+        expect(res.statusCode, 200);
+        expect(res.header('location'), isNull);
+        expect(res.json()['id'], '42');
+        expect(res.json()['view'], 'full');
+        expect(res.json()['queryAll'], ['full']);
+        expect(res.json()['path'], '/api/items/42');
+        expect(res.json()['originalUrl'], '/old-api');
+      },
+    );
 
     test('NextResponse.rewrite accepts a relative string target', () async {
       final handler = _handler(
@@ -490,7 +523,11 @@ void main() {
       final handler = _handler(
         manifest: RouteManifest(
           middleware: MiddlewareModule(
-            (req) async => NextResponse(418, body: 'short and stout', headers: {'x-teapot': '1'}),
+            (req) async => NextResponse(
+              418,
+              body: 'short and stout',
+              headers: {'x-teapot': '1'},
+            ),
           ),
           apis: [_api('/api/thing')],
         ),
@@ -524,7 +561,9 @@ void main() {
           pages: [
             PageRouteDef(
               path: '/dashboard',
-              page: PageModule(load: (ctx) async => div([Component.text('dash')])),
+              page: PageModule(
+                load: (ctx) async => div([Component.text('dash')]),
+              ),
             ),
           ],
         ),
@@ -550,7 +589,11 @@ void main() {
     });
 
     test('single string matcher and config object are accepted', () async {
-      Future<_Res> run(Object? matcher, {MiddlewareConfig? config, String path = '/a'}) {
+      Future<_Res> run(
+        Object? matcher, {
+        MiddlewareConfig? config,
+        String path = '/a',
+      }) {
         final handler = _handler(
           manifest: RouteManifest(
             middleware: MiddlewareModule(
@@ -571,13 +614,19 @@ void main() {
       expect((await run('/a', path: '/a')).header('x-matched'), 'yes');
       expect((await run('/a', path: '/b')).header('x-matched'), isNull);
       expect(
-        (await run(null, config: const MiddlewareConfig(matcher: ['/b']), path: '/b'))
-            .header('x-matched'),
+        (await run(
+          null,
+          config: const MiddlewareConfig(matcher: ['/b']),
+          path: '/b',
+        )).header('x-matched'),
         'yes',
       );
       expect(
-        (await run(null, config: const MiddlewareConfig(matcher: ['/b']), path: '/a'))
-            .header('x-matched'),
+        (await run(
+          null,
+          config: const MiddlewareConfig(matcher: ['/b']),
+          path: '/a',
+        )).header('x-matched'),
         isNull,
       );
     });
@@ -587,7 +636,9 @@ void main() {
         manifest: RouteManifest(
           middleware: MiddlewareModule((ctx) async {
             ctx.setHeader('x-legacy', 'on');
-            if (ctx.path == '/redirect') throw const Redirect('/elsewhere', status: 302);
+            if (ctx.path == '/redirect') {
+              throw const Redirect('/elsewhere', status: 302);
+            }
             if (ctx.path == '/stop') {
               return Response(200, body: 'stopped', headers: {'x-stop': '1'});
             }
@@ -639,7 +690,9 @@ void main() {
     test('middleware exceptions still map to error responses', () async {
       final handler = _handler(
         manifest: RouteManifest(
-          middleware: MiddlewareModule((req) async => throw const BadRequest('nope')),
+          middleware: MiddlewareModule(
+            (req) async => throw const BadRequest('nope'),
+          ),
           apis: [_api('/api/thing')],
         ),
       );

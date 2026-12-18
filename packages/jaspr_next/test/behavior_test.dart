@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:jaspr_next/client.dart' show Link, usePathname;
 import 'package:jaspr_next/server.dart';
 import 'package:test/test.dart';
 
@@ -17,10 +18,14 @@ JasprNextConfig _config({
   ServiceFactory? services,
   String? webDir,
   String? prerenderDir,
+  bool streaming = false,
+  bool devReload = false,
 }) => JasprNextConfig(
   appDir: 'app',
   webDir: webDir ?? _noWeb,
   prerenderDir: prerenderDir ?? _noPrerender,
+  streaming: streaming,
+  devReload: devReload,
   debug: debug,
   trailingSlash: trailingSlash,
   redirects: redirects,
@@ -513,42 +518,39 @@ void main() {
       },
     );
 
-    test(
-      'middleware exceptions map to redirects, HttpException and debug-aware 500',
-      () async {
-        Future<_Res> fromMiddleware(Object error, {bool debug = false}) async {
-          final handler = createJasprNextHandler(
-            config: _config(debug: debug),
-            manifest: RouteManifest(
-              middleware: MiddlewareModule((ctx) async => throw error),
-              apis: [
-                ApiRouteDef(
-                  path: '/api/thing',
-                  module: ApiRouteModule(get: (req) async => Response.ok('')),
-                ),
-              ],
-            ),
-          );
-          return _send(handler, 'GET', '/api/thing');
-        }
-
-        final redirect = await fromMiddleware(
-          const Redirect('/elsewhere', status: 302),
+    test('middleware exceptions map to redirects, HttpException and debug-aware 500', () async {
+      Future<_Res> fromMiddleware(Object error, {bool debug = false}) async {
+        final handler = createJasprNextHandler(
+          config: _config(debug: debug),
+          manifest: RouteManifest(
+            middleware: MiddlewareModule((ctx) async => throw error),
+            apis: [
+              ApiRouteDef(
+                path: '/api/thing',
+                module: ApiRouteModule(get: (req) async => Response.ok('')),
+              ),
+            ],
+          ),
         );
-        expect(redirect.statusCode, 302);
-        expect(redirect.header('location'), '/elsewhere');
-        final bad = await fromMiddleware(const BadRequest('nope'));
-        expect(bad.statusCode, 400);
-        expect(bad.header('content-type'), contains('text/html'));
-        expect(bad.bodyText, contains('nope'));
-        final hidden = await fromMiddleware(StateError('secret'));
-        expect(hidden.statusCode, 500);
-        expect(hidden.bodyText, contains('Internal Server Error'));
-        expect(hidden.bodyText, isNot(contains('secret')));
-        final shown = await fromMiddleware(StateError('secret'), debug: true);
-        expect(shown.bodyText, contains('secret'));
-      },
-    );
+        return _send(handler, 'GET', '/api/thing');
+      }
+
+      final redirect = await fromMiddleware(
+        const Redirect('/elsewhere', status: 302),
+      );
+      expect(redirect.statusCode, 302);
+      expect(redirect.header('location'), '/elsewhere');
+      final bad = await fromMiddleware(const BadRequest('nope'));
+      expect(bad.statusCode, 400);
+      expect(bad.header('content-type'), contains('text/html'));
+      expect(bad.bodyText, contains('nope'));
+      final hidden = await fromMiddleware(StateError('secret'));
+      expect(hidden.statusCode, 500);
+      expect(hidden.bodyText, contains('Internal Server Error'));
+      expect(hidden.bodyText, isNot(contains('secret')));
+      final shown = await fromMiddleware(StateError('secret'), debug: true);
+      expect(shown.bodyText, contains('secret'));
+    });
 
     test('API methods, 405 allow and error responses', () async {
       final handler = _apiHandler(
@@ -571,7 +573,14 @@ void main() {
       );
       final notAllowed = await _send(getOnly, 'DELETE', '/api/thing');
       expect(notAllowed.statusCode, 405);
-      expect(notAllowed.header('allow'), 'GET');
+      expect(notAllowed.header('allow'), 'GET, HEAD, OPTIONS');
+
+      final head = await _send(getOnly, 'HEAD', '/api/thing');
+      expect(head.statusCode, 200);
+      expect(head.bodyText, isEmpty);
+      final options = await _send(getOnly, 'OPTIONS', '/api/thing');
+      expect(options.statusCode, 204);
+      expect(options.header('allow'), 'GET, HEAD, OPTIONS');
 
       final errors = _apiHandler(
         methods: {
@@ -666,6 +675,557 @@ void main() {
       final actionGet = await _send(handler, 'GET', '/_nj/action/nope');
       expect(actionGet.statusCode, 405);
       expect(actionGet.header('allow'), 'POST');
+    });
+
+    test('server render provides router state and Link attributes', () async {
+      final handler = createJasprNextHandler(
+        config: _config(),
+        manifest: RouteManifest(
+          pages: [
+            PageRouteDef(
+              path: '/about',
+              page: PageModule(load: (ctx) async => const _RouterProbePage()),
+            ),
+          ],
+        ),
+      );
+      final response = await _send(handler, 'GET', '/about?q=hi');
+      expect(response.statusCode, 200);
+      expect(response.bodyText, contains('data-nj-probe-path'));
+      expect(response.bodyText, contains('/about'));
+      expect(response.bodyText, contains('data-nj-link'));
+      expect(response.bodyText, contains('href="/blog"'));
+    });
+
+    test('templates wrap segments in layout/template order', () async {
+      final handler = createJasprNextHandler(
+        config: _config(),
+        manifest: RouteManifest(
+          pages: [
+            PageRouteDef(
+              path: '/',
+              page: PageModule(
+                load: (ctx) async => div([Component.text('page-body')]),
+              ),
+              layouts: [
+                LayoutModule(
+                  render: (ctx, child, _) => div([
+                    Component.text('root-layout['),
+                    child,
+                    Component.text(']'),
+                  ]),
+                ),
+                LayoutModule(
+                  render: (ctx, child, _) => div([
+                    Component.text('blog-layout['),
+                    child,
+                    Component.text(']'),
+                  ]),
+                ),
+              ],
+              layoutKeys: const ['layout:', 'layout:blog'],
+              templates: [
+                TemplateModule(
+                  (ctx, child) => div([
+                    Component.text('root-template['),
+                    child,
+                    Component.text(']'),
+                  ]),
+                ),
+                TemplateModule(
+                  (ctx, child) => div([
+                    Component.text('blog-template['),
+                    child,
+                    Component.text(']'),
+                  ]),
+                ),
+              ],
+              templateKeys: const ['template:', 'template:blog'],
+            ),
+          ],
+        ),
+      );
+      final response = await _send(handler, 'GET', '/');
+      expect(response.statusCode, 200);
+      final body = response.bodyText;
+      final order = [
+        'root-layout[',
+        'root-template[',
+        'blog-layout[',
+        'blog-template[',
+        'page-body',
+      ];
+      var last = -1;
+      for (final marker in order) {
+        final index = body.indexOf(marker);
+        expect(index, greaterThan(last), reason: '$marker order');
+        last = index;
+      }
+      expect(body, contains('<!--nj:s:template:-->'));
+      expect(body, contains('<!--nj:s:template:blog-->'));
+    });
+
+    test(
+      'global-error renders without layouts when error boundary fails',
+      () async {
+        final handler = createJasprNextHandler(
+          config: _config(),
+          manifest: RouteManifest(
+            pages: [
+              PageRouteDef(
+                path: '/boom',
+                page: PageModule(load: (ctx) async => throw StateError('boom')),
+              ),
+            ],
+            rootLayouts: [
+              LayoutModule(
+                render: (ctx, child, _) =>
+                    div([Component.text('root-layout'), child]),
+              ),
+            ],
+            globalError: ErrorModule((ctx) => throw StateError('error-broken')),
+            globalErrorBoundary: GlobalErrorModule(
+              (ctx) => div([Component.text('global-fallback:${ctx.error}')]),
+            ),
+          ),
+        );
+        final response = await _send(handler, 'GET', '/boom');
+        expect(response.statusCode, 500);
+        expect(response.bodyText, contains('global-fallback:Bad state: boom'));
+        expect(response.bodyText, isNot(contains('root-layout')));
+      },
+    );
+
+    test('dev reload endpoint and page marker', () async {
+      final handler = createJasprNextHandler(
+        config: _config(devReload: true),
+        manifest: RouteManifest(
+          pages: [
+            PageRouteDef(
+              path: '/',
+              page: PageModule(
+                load: (ctx) async => div([Component.text('dev-page')]),
+              ),
+            ),
+          ],
+        ),
+      );
+      final page = await _send(handler, 'GET', '/');
+      expect(page.bodyText, contains('id="nj-dev"'));
+      expect(page.bodyText, contains('"version"'));
+      final version = await _send(handler, 'GET', '/_nj/dev/version');
+      expect(version.statusCode, 200);
+      expect(version.header('cache-control'), 'no-store');
+      expect(version.json()['version'], isA<String>());
+      final post = await _send(handler, 'POST', '/_nj/dev/version');
+      expect(post.statusCode, 405);
+    });
+
+    test('streams the shell before resolving Suspense content', () async {
+      final handler = createJasprNextHandler(
+        config: _config(streaming: true),
+        manifest: RouteManifest(
+          pages: [
+            PageRouteDef(
+              path: '/stream',
+              page: PageModule(
+                load: (ctx) async => div([
+                  Component.text('shell'),
+                  Suspense(
+                    fallback: div([Component.text('loading')]),
+                    child: () async {
+                      await Future<void>.delayed(
+                        const Duration(milliseconds: 10),
+                      );
+                      return div([Component.text('dynamic')]);
+                    },
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        ),
+      );
+      final response = await handler(
+        Request('GET', Uri.parse('http://localhost/stream')),
+      );
+      expect(response.statusCode, 200);
+      final chunks = await response.read().map(utf8.decode).toList();
+      final all = chunks.join();
+      expect(chunks.first, contains('shell'));
+      expect(chunks.first, contains('loading'));
+      expect(chunks.first, isNot(contains('dynamic')));
+      expect(all, contains('dynamic'));
+      expect(all, contains('data-nj-suspense-content'));
+      expect(all, contains('</html>'));
+    });
+
+    test('marks streamed client islands for hydration', () async {
+      final handler = createJasprNextHandler(
+        config: _config(streaming: true),
+        manifest: RouteManifest(
+          pages: [
+            PageRouteDef(
+              path: '/stream',
+              page: PageModule(
+                load: (ctx) async => div([
+                  Suspense(
+                    fallback: div([Component.text('loading')]),
+                    child: () async => Component.fragment([
+                      RawText('<!--@probe data<{}>-->'),
+                      div([Component.text('island')]),
+                      RawText('<!--/@probe-->'),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        ),
+      );
+      final response = await handler(
+        Request('GET', Uri.parse('http://localhost/stream')),
+      );
+      final all = await response.read().map(utf8.decode).join();
+      expect(all, contains('data-nj-hydrate="1"'));
+      expect(all, contains('jasprnext:hydrate'));
+    });
+
+    test('streams Suspense chunks in completion order', () async {
+      final handler = createJasprNextHandler(
+        config: _config(streaming: true),
+        manifest: RouteManifest(
+          pages: [
+            PageRouteDef(
+              path: '/stream',
+              page: PageModule(
+                load: (ctx) async => div([
+                  Component.text('shell'),
+                  Suspense(
+                    fallback: div([Component.text('slow-fallback')]),
+                    child: () async {
+                      await Future<void>.delayed(
+                        const Duration(milliseconds: 30),
+                      );
+                      return div([Component.text('slow-content')]);
+                    },
+                  ),
+                  Suspense(
+                    fallback: div([Component.text('fast-fallback')]),
+                    child: () async {
+                      await Future<void>.delayed(
+                        const Duration(milliseconds: 5),
+                      );
+                      return div([Component.text('fast-content')]);
+                    },
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        ),
+      );
+      final response = await handler(
+        Request('GET', Uri.parse('http://localhost/stream')),
+      );
+      final all = await response.read().map(utf8.decode).join();
+      expect(
+        all.indexOf('fast-content'),
+        lessThan(all.indexOf('slow-content')),
+      );
+    });
+
+    test(
+      'parallel slots render into ctx.slots with default fallback',
+      () async {
+        final handler = createJasprNextHandler(
+          config: _config(),
+          manifest: RouteManifest(
+            pages: [
+              PageRouteDef(
+                path: '/',
+                page: PageModule(
+                  load: (ctx) async => div([Component.text('main-page')]),
+                ),
+                layouts: [
+                  LayoutModule(
+                    render: (ctx, child, _) => div([
+                      Component.text('layout:'),
+                      child,
+                      ctx.slot('modal'),
+                      ctx.slot('aside'),
+                    ]),
+                  ),
+                ],
+                layoutKeys: const ['layout:'],
+                slots: {
+                  'modal': SlotModule(
+                    page: PageModule(
+                      load: (ctx) async => div([Component.text('modal-page')]),
+                    ),
+                    key: 'slot:modal',
+                  ),
+                  'aside': SlotModule(
+                    defaultPage: DefaultModule(
+                      (ctx) async => div([Component.text('aside-default')]),
+                    ),
+                    key: 'slot:aside',
+                  ),
+                },
+              ),
+            ],
+          ),
+        );
+        final response = await _send(handler, 'GET', '/');
+        expect(response.statusCode, 200);
+        expect(response.bodyText, contains('main-page'));
+        expect(response.bodyText, contains('modal-page'));
+        expect(response.bodyText, contains('aside-default'));
+        expect(response.bodyText, contains('<!--nj:s:slot:modal-->'));
+        expect(response.bodyText, contains('<!--nj:s:slot:aside-->'));
+      },
+    );
+
+    test(
+      'soft navigation selects an intercepting route for its source',
+      () async {
+        final normal = PageRouteDef(
+          path: '/photo/[id]',
+          page: PageModule(
+            load: (ctx) async => div([Component.text('normal-photo')]),
+          ),
+        );
+        final intercepted = PageRouteDef(
+          path: '/photo/[id]',
+          intercepting: true,
+          interceptSource: '/feed',
+          page: PageModule(
+            load: (ctx) async => div([Component.text('modal-photo')]),
+          ),
+        );
+        final handler = createJasprNextHandler(
+          config: _config(),
+          manifest: RouteManifest(pages: [intercepted, normal]),
+        );
+        Future<_Res> nav({String? from}) => _send(
+          handler,
+          'GET',
+          '/photo/1',
+          headers: {
+            'x-jasprnext-nav': '1',
+            'x-jasprnext-segments': Uri.encodeComponent(
+              jsonEncode(['page:/feed']),
+            ),
+            'x-jasprnext-from': ?from,
+          },
+        );
+        final interceptedNav = await nav(from: '/feed');
+        expect(interceptedNav.json()['html'], contains('modal-photo'));
+        expect(interceptedNav.json()['html'], isNot(contains('normal-photo')));
+        final normalNav = await nav();
+        expect(normalNav.json()['html'], contains('normal-photo'));
+        expect(normalNav.json()['html'], isNot(contains('modal-photo')));
+      },
+    );
+
+    test('non-intercepting routes win over intercepting routes', () async {
+      final normal = PageRouteDef(
+        path: '/photo/[id]',
+        page: PageModule(
+          load: (ctx) async => div([Component.text('normal-photo')]),
+        ),
+      );
+      final intercepted = PageRouteDef(
+        path: '/photo/[id]',
+        intercepting: true,
+        page: PageModule(
+          load: (ctx) async => div([Component.text('intercepted-photo')]),
+        ),
+      );
+      final both = createJasprNextHandler(
+        config: _config(),
+        manifest: RouteManifest(pages: [intercepted, normal]),
+      );
+      final direct = await _send(both, 'GET', '/photo/1');
+      expect(direct.bodyText, contains('normal-photo'));
+      expect(direct.bodyText, isNot(contains('intercepted-photo')));
+
+      final onlyIntercepting = createJasprNextHandler(
+        config: _config(),
+        manifest: RouteManifest(pages: [intercepted]),
+      );
+      final fallback = await _send(onlyIntercepting, 'GET', '/photo/1');
+      expect(fallback.bodyText, contains('intercepted-photo'));
+    });
+
+    test(
+      'soft navigation returns slot replacements for shared layouts',
+      () async {
+        final layout = LayoutModule(
+          render: (ctx, child, _) => div([child, ctx.slot('modal')]),
+        );
+        PageRouteDef page(String path, String label, String modal) =>
+            PageRouteDef(
+              path: path,
+              page: PageModule(
+                load: (ctx) async => div([Component.text(label)]),
+              ),
+              layouts: [layout],
+              layoutKeys: const ['layout:'],
+              slots: {
+                'modal': SlotModule(
+                  page: PageModule(
+                    load: (ctx) async => div([Component.text(modal)]),
+                  ),
+                  key: 'slot:modal',
+                ),
+              },
+            );
+        final handler = createJasprNextHandler(
+          config: _config(),
+          manifest: RouteManifest(
+            pages: [
+              page('/feed', 'feed-page', 'modal-v1'),
+              page('/feed/photo', 'photo-page', 'modal-v2'),
+            ],
+          ),
+        );
+        final response = await _send(
+          handler,
+          'GET',
+          '/feed/photo',
+          headers: {
+            'x-jasprnext-nav': '1',
+            'x-jasprnext-segments': Uri.encodeComponent(
+              jsonEncode(['layout:', 'page:/feed']),
+            ),
+          },
+        );
+        final data = response.json();
+        expect(data['html'], contains('photo-page'));
+        expect(data['replacements'], isA<List>());
+        final replacements = data['replacements'] as List;
+        expect(replacements, hasLength(1));
+        expect((replacements.first as Map)['key'], 'slot:modal');
+        expect((replacements.first as Map)['html'], contains('modal-v2'));
+      },
+    );
+
+    test('embeds all per-layout loading templates', () async {
+      final handler = createJasprNextHandler(
+        config: _config(),
+        manifest: RouteManifest(
+          pages: [
+            PageRouteDef(
+              path: '/blog',
+              page: PageModule(
+                load: (ctx) async => div([Component.text('blog-page')]),
+              ),
+              loadings: [
+                LoadingModule(() => div([Component.text('root-loading')])),
+                LoadingModule(() => div([Component.text('blog-loading')])),
+              ],
+              loadingKeys: const ['loading:', 'loading:blog'],
+              loading: LoadingModule(
+                () => div([Component.text('blog-loading')]),
+              ),
+              loadingKey: 'loading:blog',
+            ),
+          ],
+        ),
+      );
+      final response = await _send(handler, 'GET', '/blog');
+      expect(response.bodyText, contains('data-nj-loading="loading:"'));
+      expect(response.bodyText, contains('data-nj-loading="loading:blog"'));
+      expect(response.bodyText, contains('root-loading'));
+      expect(response.bodyText, contains('blog-loading'));
+    });
+
+    test(
+      'serves metadata routes with content types and method rules',
+      () async {
+        final handler = createJasprNextHandler(
+          config: _config(),
+          manifest: RouteManifest(
+            metadataRoutes: [
+              MetadataRouteDef(
+                path: '/sitemap.xml',
+                contentType: 'application/xml; charset=utf-8',
+                build: () async => renderSitemap([
+                  const SitemapEntry('https://example.com/', priority: 1),
+                ]),
+              ),
+              MetadataRouteDef(
+                path: '/robots.txt',
+                contentType: 'text/plain; charset=utf-8',
+                build: () async => renderRobots(
+                  const RobotsConfig(
+                    rules: [
+                      RobotsRule(userAgent: '*', allow: ['/']),
+                    ],
+                    sitemap: 'https://example.com/sitemap.xml',
+                  ),
+                ),
+              ),
+              MetadataRouteDef(
+                path: '/manifest.webmanifest',
+                contentType: 'application/manifest+json; charset=utf-8',
+                build: () async =>
+                    renderWebManifest({'name': 'Demo', 'short_name': 'D'}),
+              ),
+            ],
+          ),
+        );
+        final sitemap = await _send(handler, 'GET', '/sitemap.xml');
+        expect(sitemap.statusCode, 200);
+        expect(sitemap.header('content-type'), contains('application/xml'));
+        expect(sitemap.bodyText, contains('<loc>https://example.com/</loc>'));
+        final robots = await _send(handler, 'GET', '/robots.txt');
+        expect(robots.header('content-type'), contains('text/plain'));
+        expect(
+          robots.bodyText,
+          contains('Sitemap: https://example.com/sitemap.xml'),
+        );
+        final manifest = await _send(handler, 'GET', '/manifest.webmanifest');
+        expect(
+          manifest.header('content-type'),
+          contains('application/manifest+json'),
+        );
+        expect(manifest.json(), {'name': 'Demo', 'short_name': 'D'});
+        final post = await _send(handler, 'POST', '/sitemap.xml');
+        expect(post.statusCode, 405);
+        expect(post.header('allow'), 'GET, HEAD');
+        final head = await _send(handler, 'HEAD', '/sitemap.xml');
+        expect(head.statusCode, 200);
+        expect(head.bodyText, isEmpty);
+      },
+    );
+
+    test('client runtime handles error reset buttons', () async {
+      final handler = createJasprNextHandler(
+        config: _config(),
+        manifest: RouteManifest(
+          pages: [
+            PageRouteDef(
+              path: '/boom',
+              page: PageModule(load: (ctx) async => throw StateError('boom')),
+            ),
+          ],
+          globalError: ErrorModule(
+            (ctx) => div([
+              Component.text('failed'),
+              errorResetButton(label: 'Retry'),
+            ]),
+          ),
+        ),
+      );
+      final errorPage = await _send(handler, 'GET', '/boom');
+      expect(errorPage.statusCode, 500);
+      expect(errorPage.bodyText, contains('data-nj-error-reset'));
+      expect(errorPage.bodyText, contains('Retry'));
+      final js = await _send(handler, 'GET', '/_nj/client.js');
+      expect(js.bodyText, contains('data-nj-error-reset'));
+      expect(js.bodyText, contains('reset: function'));
     });
 
     test(
@@ -785,6 +1345,52 @@ void main() {
         fail('prerendered page was not regenerated');
       },
     );
+  });
+
+  test('partial prerender serves a static shell and streams holes', () async {
+    final dir = Directory.systemTemp.createTempSync('nj_behavior_ppr_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final manifest = RouteManifest(
+      pages: [
+        PageRouteDef(
+          path: '/partial',
+          page: PageModule(
+            prerender: const PrerenderConfig(partial: true),
+            load: (ctx) async => div([
+              Component.text('ppr-shell'),
+              Suspense(
+                fallback: div([Component.text('ppr-fallback')]),
+                child: () async => div([Component.text('ppr-dynamic')]),
+              ),
+            ]),
+          ),
+        ),
+      ],
+    );
+    final config = _config(prerenderDir: dir.path, streaming: true);
+    expect(
+      await prerenderApp(
+        config: config,
+        manifest: manifest,
+        outputDir: dir.path,
+      ),
+      1,
+    );
+    final shell = File('${dir.path}/partial.html').readAsStringSync();
+    expect(shell, contains('ppr-fallback'));
+    expect(shell, isNot(contains('ppr-dynamic')));
+
+    final handler = createJasprNextHandler(config: config, manifest: manifest);
+    final response = await handler(
+      Request('GET', Uri.parse('http://localhost/partial')),
+    );
+    expect(response.statusCode, 200);
+    expect(response.headers['x-jasprnext-ppr'], 'HIT');
+    final chunks = await response.read().map(utf8.decode).toList();
+    expect(chunks.first, contains('ppr-shell'));
+    expect(chunks.first, contains('ppr-fallback'));
+    expect(chunks.first, isNot(contains('ppr-dynamic')));
+    expect(chunks.join(), contains('ppr-dynamic'));
   });
 
   group('static assets', () {
@@ -999,7 +1605,9 @@ void main() {
           body: '{}',
         );
         expect(hidden.statusCode, 500);
-        expect(hidden.json(), {'ok': false, 'error': 'Internal Server Error'});
+        expect(hidden.json()['ok'], isFalse);
+        expect(hidden.json()['error'], 'Internal Server Error');
+        expect(hidden.json()['digest'], isA<String>());
         final shown = await _send(
           handler(debug: true),
           'POST',
@@ -1131,4 +1739,20 @@ void main() {
       );
     });
   });
+}
+
+class _RouterProbePage extends StatelessComponent {
+  const _RouterProbePage();
+
+  @override
+  Component build(BuildContext context) {
+    final pathname = usePathname(context);
+    return div([
+      span(
+        attributes: const {'data-nj-probe-path': ''},
+        [Component.text(pathname)],
+      ),
+      Link('/blog', children: [Component.text('to blog')]),
+    ]);
+  }
 }

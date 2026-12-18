@@ -1183,9 +1183,14 @@ final page = PageModule(
 
 ## 22. 当前限制
 
-- 没有客户端组件水合；客户端运行时是一个内嵌于包内的小型原生 JS 脚本（`client_runtime.dart`），负责软导航、loading 骨架屏和渐进增强 action 表单（带原生 POST + 303 回退）。
+- 客户端组件已支持 Jaspr `@client` + 水合：应用提供 `lib/main.server.dart` / `lib/main.client.dart`，`jaspr_next dev/build` 通过 `jaspr_builder` 生成 `*.options.dart` 并把客户端入口编译为 `main.client.dart.js`；在 `JasprNextConfig.serverOptions` 传入 `defaultServerOptions`。客户端入口使用 `package:jaspr_next/client_runtime.dart` 的 `runJasprNextClient()` 后，软导航、router cache/prefetch、history/scroll、loading、action 表单和 error reset 由 Jaspr 客户端路由接管；无客户端入口时保留原生 JS 运行时。软导航插入的新 `@client` island 会通过重挂客户端根水合（已有 island 状态会重置）；拦截路由支持基于来源路径的软导航、平行路由 slot 支持软导航替换；弹窗关闭语义与布局内状态保持仍待完善，见 `docs/nextjs_parity.md`。
 - i18n 消息插值目前只支持 `{name}` 占位符，不含 ICU 复数/选择与日期/数字格式化；`LoadingModule` 骨架与语言无关。
 - `loading.dart` 是页面级（最近祖先），不支持按布局独立 loading。流式 SSR 和软导航期间的 `Document.head` 标签替换尚未实现。
-- Jaspr 在 SSR 渲染时会打印缺少 `.client.dart` 的警告；纯 SSR 模式下无害。
+- 当前客户端产物为 `main.client.dart.js` 加按 `@client` 组件延迟加载的 chunk；按路由拆分与 dev HMR 在 Next.js 兼容计划中继续完善。
+- `JasprNextConfig.streaming = true` + `Suspense` 支持 shell 先发、边界乱序/嵌套内容后续分块；`PrerenderConfig(partial: true)` 支持静态 shell + 每请求流式动态洞。deferred chunk 内客户端组件水合与更复杂的 PPR 缓存语义仍待完善。
+- 新增请求 Zone API：`cookies()`、`headers()`、`draftMode()`、`after()`；`fetch()`/`unstableCache()` 支持 tags/revalidate；`PageModule.dynamic/revalidate/fetchCache` 与 `ServerActionsConfig` 已接入。`useActionState` 等客户端 action hooks 仍待实现。
+- 新增 `Metadata`/`generateMetadata`、`Image`、`Script`、`Dynamic`、`Font`、`redirect`/`permanentRedirect`/`notFound`；字体构建期自托管、dynamic 自动拆包与图片优化端点仍待完善。
+- 新增 Pages Router 基础兼容：`pages/` 路由/API、`_app.dart`、`404/500/error`、`getServerSideProps`/`getStaticProps`/`getInitialProps`；`getStaticPaths` 与 `Head`/`withRouter` 已支持；`_document`（`PagesDocument`）与严格 `fallback: false` 已支持；Pages 专属 router 事件仍待补。
+- `jaspr_next dev` 提供浏览器自动重载与运行时错误 overlay；`build` 输出路由数量与客户端 bundle 体积。编译错误 overlay 与增量 HMR 仍待完善。
 - 在较慢的机器上 JIT `dart run` 启动慢；`jaspr_next dev` 通过预编译 kernel 快照（`.jaspr_next/dev_server.dill`）加快启动/重启。
 - 无 `.jaspr_next` 或 `bin/server.dart` 时 CLI 会给出明确错误；`dev` 需要 `bin/server.dart` 调用 `startJasprNext(...)`（错误信息提示为 `runJasprNext(...)`，但预渲染模式要求 `startJasprNext`）。

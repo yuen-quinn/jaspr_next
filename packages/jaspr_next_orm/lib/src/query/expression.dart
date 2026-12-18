@@ -13,7 +13,8 @@ abstract class BaseExpr<T> implements Expr<T> {
   const BaseExpr();
 
   @override
-  T decodeValue(Object? value) => throw UnsupportedError('This expression is not a projection');
+  T decodeValue(Object? value) =>
+      throw UnsupportedError('This expression is not a projection');
 }
 
 final class _RawExpr<T> extends BaseExpr<T> {
@@ -57,7 +58,8 @@ final class SqlWriter {
 
   List<Object?> get parameters => _parent?.parameters ?? _parameters;
   List<Type?> get parameterTypes => _parent?.parameterTypes ?? _parameterTypes;
-  List<bool> get parameterHidden => _parent?.parameterHidden ?? _parameterHidden;
+  List<bool> get parameterHidden =>
+      _parent?.parameterHidden ?? _parameterHidden;
 
   void write(String sql) => _buffer.write(sql);
 
@@ -69,7 +71,10 @@ final class SqlWriter {
     return placeholder(list.length);
   }
 
-  void writeAll(Iterable<Expr<dynamic>> expressions, [String separator = ', ']) {
+  void writeAll(
+    Iterable<Expr<dynamic>> expressions, [
+    String separator = ', ',
+  ]) {
     var first = true;
     for (final expression in expressions) {
       if (!first) write(separator);
@@ -92,13 +97,20 @@ final class Order {
   void writeSql(SqlWriter writer) {
     expression.writeSql(writer);
     writer.write(ascending ? ' ASC' : ' DESC');
-    if (nullsFirst != null) writer.write(nullsFirst! ? ' NULLS FIRST' : ' NULLS LAST');
+    if (nullsFirst != null) {
+      writer.write(nullsFirst! ? ' NULLS FIRST' : ' NULLS LAST');
+    }
   }
 }
 
 /// A literal expression, useful for generated code and tests.
 final class ValueExpr<T> extends BaseExpr<T> {
-  const ValueExpr(this.value, {this.encode, this.driverType, this.hidden = false});
+  const ValueExpr(
+    this.value, {
+    this.encode,
+    this.driverType,
+    this.hidden = false,
+  });
   final T value;
   final Object? Function(T value)? encode;
   final Type? driverType;
@@ -125,13 +137,14 @@ String quotePostgresIdentifier(String identifier) {
   return '"$identifier"';
 }
 
-Expr<bool> _binaryBool(Expr<bool> left, String op, Expr<bool> right) => _RawExpr((w) {
-  w.write('(');
-  left.writeSql(w);
-  w.write(' $op ');
-  right.writeSql(w);
-  w.write(')');
-});
+Expr<bool> _binaryBool(Expr<bool> left, String op, Expr<bool> right) =>
+    _RawExpr((w) {
+      w.write('(');
+      left.writeSql(w);
+      w.write(' $op ');
+      right.writeSql(w);
+      w.write(')');
+    });
 
 /// Boolean expression combinators.
 extension BooleanExpressions on Expr<bool> {
@@ -162,7 +175,12 @@ final class TruthExpr extends BaseExpr<bool> {
 
 /// A SQL function call (aggregates and scalar functions).
 final class FunctionExpr<T> extends BaseExpr<T> {
-  const FunctionExpr(this.name, this.arguments, {required this.decode, this.distinct = false});
+  const FunctionExpr(
+    this.name,
+    this.arguments, {
+    required this.decode,
+    this.distinct = false,
+  });
   final String name;
   final List<Expr<dynamic>> arguments;
   final T Function(Object? value) decode;
@@ -188,14 +206,23 @@ final class StarExpr extends BaseExpr<dynamic> {
   void writeSql(SqlWriter writer) => writer.write('*');
 }
 
-Expr<int> count([Expr<dynamic>? expression]) =>
-    FunctionExpr<int>('COUNT', [expression ?? const StarExpr()], decode: _decodeInt);
-Expr<int> countDistinct(Expr<dynamic> expression) =>
-    FunctionExpr<int>('COUNT', [expression], distinct: true, decode: _decodeInt);
-Expr<num> sum(Expr<num> expression) => FunctionExpr<num>('SUM', [expression], decode: _decodeNum);
-Expr<double> avg(Expr<num> expression) => FunctionExpr<double>('AVG', [expression], decode: _decodeDouble);
-Expr<T> min<T>(Expr<T> expression) => FunctionExpr<T>('MIN', [expression], decode: (v) => v as T);
-Expr<T> max<T>(Expr<T> expression) => FunctionExpr<T>('MAX', [expression], decode: (v) => v as T);
+Expr<int> count([Expr<dynamic>? expression]) => FunctionExpr<int>('COUNT', [
+  expression ?? const StarExpr(),
+], decode: _decodeInt);
+Expr<int> countDistinct(Expr<dynamic> expression) => FunctionExpr<int>(
+  'COUNT',
+  [expression],
+  distinct: true,
+  decode: _decodeInt,
+);
+Expr<num> sum(Expr<num> expression) =>
+    FunctionExpr<num>('SUM', [expression], decode: _decodeNum);
+Expr<double> avg(Expr<num> expression) =>
+    FunctionExpr<double>('AVG', [expression], decode: _decodeDouble);
+Expr<T> min<T>(Expr<T> expression) =>
+    FunctionExpr<T>('MIN', [expression], decode: (v) => v as T);
+Expr<T> max<T>(Expr<T> expression) =>
+    FunctionExpr<T>('MAX', [expression], decode: (v) => v as T);
 
 int _decodeInt(Object? value) {
   if (value is int) return value;
@@ -235,7 +262,11 @@ extension NumericExprComparisons<T extends num> on Expr<T> {
 
 /// A window expression: `func(...) OVER (PARTITION BY ... ORDER BY ...)`.
 final class WindowExpr<T> extends BaseExpr<T> {
-  const WindowExpr(this.inner, {this.partitionBy = const [], this.orderBy = const []});
+  const WindowExpr(
+    this.inner, {
+    this.partitionBy = const [],
+    this.orderBy = const [],
+  });
   final Expr<T> inner;
   final List<Expr<dynamic>> partitionBy;
   final List<Order> orderBy;
@@ -264,19 +295,28 @@ final class WindowExpr<T> extends BaseExpr<T> {
 }
 
 extension WindowOver<T> on Expr<T> {
-  Expr<T> over({List<Expr<dynamic>> partitionBy = const [], List<Order> orderBy = const []}) =>
-      WindowExpr<T>(this, partitionBy: partitionBy, orderBy: orderBy);
+  Expr<T> over({
+    List<Expr<dynamic>> partitionBy = const [],
+    List<Order> orderBy = const [],
+  }) => WindowExpr<T>(this, partitionBy: partitionBy, orderBy: orderBy);
 }
 
-Expr<int> rowNumber() => const FunctionExpr<int>('ROW_NUMBER', [], decode: _decodeInt);
+Expr<int> rowNumber() =>
+    const FunctionExpr<int>('ROW_NUMBER', [], decode: _decodeInt);
 Expr<int> rank() => const FunctionExpr<int>('RANK', [], decode: _decodeInt);
-Expr<int> denseRank() => const FunctionExpr<int>('DENSE_RANK', [], decode: _decodeInt);
+Expr<int> denseRank() =>
+    const FunctionExpr<int>('DENSE_RANK', [], decode: _decodeInt);
 
-Expr<T> _shift<T>(String name, Expr<T> expression, int offset, T? defaultValue) => FunctionExpr<T>(
-  name,
-  [expression, ValueExpr<int>(offset), if (defaultValue != null) ValueExpr<T>(defaultValue)],
-  decode: expression.decodeValue,
-);
+Expr<T> _shift<T>(
+  String name,
+  Expr<T> expression,
+  int offset,
+  T? defaultValue,
+) => FunctionExpr<T>(name, [
+  expression,
+  ValueExpr<int>(offset),
+  if (defaultValue != null) ValueExpr<T>(defaultValue),
+], decode: expression.decodeValue);
 
 Expr<T> lag<T>(Expr<T> expression, {int offset = 1, T? defaultValue}) =>
     _shift('LAG', expression, offset, defaultValue);

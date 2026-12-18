@@ -7,7 +7,8 @@ import 'select_query.dart';
 import 'sql_builder.dart';
 
 /// A typed SELECT query over one table.
-final class Query<R, C extends DbTable<dynamic, dynamic, Cols>, Cols> extends SelectQuery<R> {
+final class Query<R, C extends DbTable<dynamic, dynamic, Cols>, Cols>
+    extends SelectQuery<R> {
   Query(this.table, this.cols);
 
   Query.projected(
@@ -26,7 +27,9 @@ final class Query<R, C extends DbTable<dynamic, dynamic, Cols>, Cols> extends Se
   bool get hasProjection => projectionExpressions != null;
 
   /// Attaches related entities (supports nested includes).
-  Query<R, C, Cols> include(List<RelationSelectionLike> Function(Cols cols) build) {
+  Query<R, C, Cols> include(
+    List<RelationSelectionLike> Function(Cols cols) build,
+  ) {
     includes.addAll(build(cols).map((selection) => selection.asSelection()));
     return this;
   }
@@ -57,7 +60,9 @@ final class Query<R, C extends DbTable<dynamic, dynamic, Cols>, Cols> extends Se
   /// update matches no row.
   Query<R, C, Cols> expectVersion(int version) {
     final column = table.versionColumn;
-    if (column == null) throw StateError('Table "${table.name}" has no @Version column.');
+    if (column == null) {
+      throw StateError('Table "${table.name}" has no @Version column.');
+    }
     expectedVersion = version;
     final predicate = column.eq(version);
     whereExpr = combineAnd(whereExpr, predicate);
@@ -76,7 +81,9 @@ final class Query<R, C extends DbTable<dynamic, dynamic, Cols>, Cols> extends Se
       throw StateError('cursorPage requires a full-entity query.');
     }
     if (table.hasCompositePrimaryKey) {
-      throw StateError('cursorPage does not support composite primary keys yet.');
+      throw StateError(
+        'cursorPage does not support composite primary keys yet.',
+      );
     }
     if (orders.isNotEmpty) {
       throw StateError(
@@ -117,7 +124,9 @@ final class Query<R, C extends DbTable<dynamic, dynamic, Cols>, Cols> extends Se
   Query<R2, C, Cols> select<R2>(Expr<R2> Function(Cols cols) build) =>
       _selectWith([build(cols)], (v) => v[0] as R2);
 
-  Query<(A, B), C, Cols> select2<A, B>((Expr<A>, Expr<B>) Function(Cols cols) build) {
+  Query<(A, B), C, Cols> select2<A, B>(
+    (Expr<A>, Expr<B>) Function(Cols cols) build,
+  ) {
     final (a, b) = build(cols);
     return _selectWith([a, b], (v) => (v[0] as A, v[1] as B));
   }
@@ -133,7 +142,12 @@ final class Query<R, C extends DbTable<dynamic, dynamic, Cols>, Cols> extends Se
     (Expr<A>, Expr<B>, Expr<D>, Expr<E>) Function(Cols cols) build,
   ) {
     final (a, b, d, e) = build(cols);
-    return _selectWith([a, b, d, e], (v) => (v[0] as A, v[1] as B, v[2] as D, v[3] as E));
+    return _selectWith([
+      a,
+      b,
+      d,
+      e,
+    ], (v) => (v[0] as A, v[1] as B, v[2] as D, v[3] as E));
   }
 
   Future<R> first({OrmSession? session}) async {
@@ -206,14 +220,21 @@ final class Query<R, C extends DbTable<dynamic, dynamic, Cols>, Cols> extends Se
     final projections = projectionExpressions;
     if (projections == null) return table.fromRow(row) as R;
     return projectionMapper!([
-      for (var i = 0; i < projections.length; i++) projections[i].decodeValue(row['v$i']),
+      for (var i = 0; i < projections.length; i++)
+        projections[i].decodeValue(row['v$i']),
     ]);
   }
 
   Query<R, C, Cols> _copy() {
-    final copy = Query<R, C, Cols>.projected(table, cols, projectionExpressions, projectionMapper)
-      ..copyStateFrom(this)
-      .._copyQueryState(this);
+    final copy =
+        Query<R, C, Cols>.projected(
+            table,
+            cols,
+            projectionExpressions,
+            projectionMapper,
+          )
+          ..copyStateFrom(this)
+          .._copyQueryState(this);
     return copy;
   }
 
@@ -222,12 +243,15 @@ final class Query<R, C extends DbTable<dynamic, dynamic, Cols>, Cols> extends Se
 
 /// A cursor page. [nextCursor] is the last primary key value when more rows exist.
 final class CursorPage<T> {
-  const CursorPage({required this.items, required this.nextCursor, required this.hasMore});
+  const CursorPage({
+    required this.items,
+    required this.nextCursor,
+    required this.hasMore,
+  });
   final List<T> items;
   final Object? nextCursor;
   final bool hasMore;
 }
-
 
 /// Untyped query used internally for relation loading and cascade saves.
 final class DynamicQuery extends SelectQuery<dynamic> {

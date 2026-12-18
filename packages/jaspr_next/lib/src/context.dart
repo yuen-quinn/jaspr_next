@@ -7,6 +7,7 @@ import 'package:shelf/shelf.dart';
 
 import 'exceptions.dart';
 import 'i18n.dart';
+import 'segment_config.dart';
 
 /// Metadata collected while a page and its layouts run.
 class PageMeta {
@@ -27,17 +28,59 @@ typedef ServiceFactory = Map<Type, Object?> Function(RequestContext ctx);
 /// Extends [NextRequest] from `jaspr_next_middleware`, so middleware and
 /// pages/API routes operate on the same mutable request state.
 class RequestContext extends NextRequest {
+  static final Object _zoneKey = Object();
+
+  /// The request context currently executing in this zone, if any.
+  static RequestContext? get current =>
+      Zone.current[_zoneKey] as RequestContext?;
+
+  /// Runs [body] with this request as [current].
+  Future<T> run<T>(FutureOr<T> Function() body) {
+    final result = runZoned<FutureOr<T>>(body, zoneValues: {_zoneKey: this});
+    return result is Future<T> ? result : Future<T>.value(result);
+  }
+
+  final List<FutureOr<void> Function()> _afterCallbacks = [];
+
+  /// Route segment config copied from the matched page.
+  RouteDynamic segmentDynamic = RouteDynamic.auto;
+  RouteFetchCache segmentFetchCache = RouteFetchCache.auto;
+  Duration? segmentRevalidate;
+  bool dynamicApiUsed = false;
+
+  bool get hasAfterCallbacks => _afterCallbacks.isNotEmpty;
+
+  /// Registers work that runs after the response is produced (Next.js `after`).
+  void after(FutureOr<void> Function() callback) {
+    _afterCallbacks.add(callback);
+  }
+
+  Future<void> runAfterCallbacks() async {
+    for (final callback in _afterCallbacks) {
+      try {
+        await callback();
+      } catch (error, stack) {
+        Zone.current.handleUncaughtError(error, stack);
+      }
+    }
+    _afterCallbacks.clear();
+  }
+
   RequestContext({
     required Request request,
     required String path,
     ServiceFactory? services,
     bool debug = false,
     this.i18nRuntime,
+    Uri? url,
   }) : super(
          request,
          path: path,
-         services: services == null ? null : ((req) => services(req as RequestContext)),
+         services: services == null
+             ? null
+             : ((req) => services(req as RequestContext)),
          debug: debug,
+         url: url,
        );
 
   /// Internationalization runtime, when `JasprNextConfig.i18n` is configured.
@@ -45,9 +88,6 @@ class RequestContext extends NextRequest {
 
   @override
   String get locale => super.locale ?? i18nRuntime?.config.defaultLocale ?? '';
-
-  @override
-  set locale(String? value) => super.locale = value;
 
   I18nConfig? get i18n => i18nRuntime?.config;
   String get defaultLocale => i18nRuntime?.config.defaultLocale ?? '';
@@ -88,18 +128,12 @@ class RequestContext extends NextRequest {
 class ApiRequest extends RequestContext {
   ApiRequest(
     Request request, {
-    required String path,
-    ServiceFactory? services,
-    bool debug = false,
+    required super.path,
+    super.services,
+    super.debug,
     Uri? url,
-    I18nRuntime? i18nRuntime,
-  }) : super(
-         request: request,
-         path: path,
-         services: services,
-         debug: debug,
-         i18nRuntime: i18nRuntime,
-       ) {
+    super.i18nRuntime,
+  }) : super(request: request) {
     if (url != null) nextUrl = NextURL.fromUri(url);
   }
 
@@ -162,6 +196,12 @@ class RenderScope extends RequestContext {
   @override
   set locale(String? value) => base.locale = value;
 
+  /// Rendered parallel route slots available to layouts in this segment.
+  final Map<String, Component> slots = {};
+
+  /// Returns the rendered component for parallel slot [name].
+  Component slot(String name) => slots[name] ?? const Component.fragment([]);
+
   PageMeta get meta => _state.meta;
   int get status => _state.status;
   set status(int value) => _state.status = value;
@@ -202,7 +242,8 @@ class RenderScope extends RequestContext {
   @override
   T get<T>() => base.get<T>();
   @override
-  Future<T> memo<T>(String key, Future<T> Function() compute) => base.memo(key, compute);
+  Future<T> memo<T>(String key, Future<T> Function() compute) =>
+      base.memo(key, compute);
 }
 
 /// Context passed to `error.dart`.

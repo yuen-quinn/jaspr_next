@@ -61,14 +61,23 @@ final class Column {
     this.defaultValue,
   });
 
-  const Column.numeric({this.name, this.precision = 18, this.scale = 6, this.unique = false, this.defaultValue})
-    : type = ColumnType.numeric,
-      length = null;
+  const Column.numeric({
+    this.name,
+    this.precision = 18,
+    this.scale = 6,
+    this.unique = false,
+    this.defaultValue,
+  }) : type = ColumnType.numeric,
+       length = null;
 
-  const Column.varchar({this.name, required this.length, this.unique = false, this.defaultValue})
-    : type = ColumnType.varchar,
-      precision = null,
-      scale = null;
+  const Column.varchar({
+    this.name,
+    required this.length,
+    this.unique = false,
+    this.defaultValue,
+  }) : type = ColumnType.varchar,
+       precision = null,
+       scale = null;
 }
 
 /// Excludes a column from JSON output and redacts it in logs.
@@ -91,7 +100,6 @@ final class DeletedAt {
 final class Version {
   const Version();
 }
-
 
 /// Owning many-to-one relation. The FK column defaults to `<field>_id`.
 final class ManyToOne {

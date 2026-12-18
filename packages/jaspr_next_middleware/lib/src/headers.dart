@@ -38,7 +38,9 @@ class NextHeaders extends MapBase<String, String> {
   void append(String name, String value) {
     final key = name.toLowerCase();
     final existing = _values[key];
-    _values[key] = existing == null || existing.isEmpty ? value : '$existing, $value';
+    _values[key] = existing == null || existing.isEmpty
+        ? value
+        : '$existing, $value';
   }
 
   /// Removes [name]; returns `true` when a header was removed.
@@ -51,10 +53,12 @@ class NextHeaders extends MapBase<String, String> {
   Map<String, String> toMap() => Map<String, String>.of(_values);
 
   @override
-  String? operator [](Object? key) => key is String ? _values[key.toLowerCase()] : null;
+  String? operator [](Object? key) =>
+      key is String ? _values[key.toLowerCase()] : null;
 
   @override
-  void operator []=(String key, String value) => _values[key.toLowerCase()] = value;
+  void operator []=(String key, String value) =>
+      _values[key.toLowerCase()] = value;
 
   @override
   void clear() => _values.clear();
@@ -78,13 +82,15 @@ class NextHeaders extends MapBase<String, String> {
   bool get isNotEmpty => _values.isNotEmpty;
 
   @override
-  bool containsKey(Object? key) => key is String && _values.containsKey(key.toLowerCase());
+  bool containsKey(Object? key) =>
+      key is String && _values.containsKey(key.toLowerCase());
 
   @override
   bool containsValue(Object? value) => _values.containsValue(value);
 
   @override
-  String? remove(Object? key) => key is String ? _values.remove(key.toLowerCase()) : null;
+  String? remove(Object? key) =>
+      key is String ? _values.remove(key.toLowerCase()) : null;
 }
 
 /// A request cookie name/value pair.
@@ -124,7 +130,9 @@ class RequestCookies extends MapBase<String, String> {
     for (final part in header.split(';')) {
       final index = part.indexOf('=');
       if (index <= 0) continue;
-      result[part.substring(0, index).trim()] = part.substring(index + 1).trim();
+      result[part.substring(0, index).trim()] = part
+          .substring(index + 1)
+          .trim();
     }
     return result;
   }
@@ -138,7 +146,8 @@ class RequestCookies extends MapBase<String, String> {
   /// Returns all cookies, or only those named [name] when given.
   List<RequestCookie> getAll([String? name]) => [
     for (final entry in _values.entries)
-      if (name == null || entry.key == name) RequestCookie(entry.key, entry.value),
+      if (name == null || entry.key == name)
+        RequestCookie(entry.key, entry.value),
   ];
 
   /// Whether a cookie named [name] is present.
@@ -168,7 +177,9 @@ class RequestCookies extends MapBase<String, String> {
   /// Serializes the cookies as a `cookie` request header value.
   String? toHeader() => _values.isEmpty
       ? null
-      : [for (final entry in _values.entries) '${entry.key}=${entry.value}'].join('; ');
+      : [
+          for (final entry in _values.entries) '${entry.key}=${entry.value}',
+        ].join('; ');
 
   @override
   String? operator [](Object? key) => key is String ? _values[key] : null;
@@ -254,8 +265,12 @@ class ResponseCookie {
     if (expires != null) buffer.write('; Expires=${formatHttpDate(expires!)}');
     if (httpOnly) buffer.write('; HttpOnly');
     if (secure) buffer.write('; Secure');
-    if (sameSite != null && sameSite!.isNotEmpty) buffer.write('; SameSite=$sameSite');
-    if (priority != null && priority!.isNotEmpty) buffer.write('; Priority=$priority');
+    if (sameSite != null && sameSite!.isNotEmpty) {
+      buffer.write('; SameSite=$sameSite');
+    }
+    if (priority != null && priority!.isNotEmpty) {
+      buffer.write('; Priority=$priority');
+    }
     if (partitioned) buffer.write('; Partitioned');
     return buffer.toString();
   }
@@ -332,7 +347,8 @@ class ResponseCookies {
   /// Returns all active cookies.
   List<ResponseCookie> getAll([String? name]) => [
     for (final entry in _entries.values)
-      if (!entry.deleted && (name == null || entry.cookie.name == name)) entry.cookie,
+      if (!entry.deleted && (name == null || entry.cookie.name == name))
+        entry.cookie,
   ];
 
   /// Removes an active or pending-deletion cookie without emitting a header.

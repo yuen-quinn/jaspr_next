@@ -93,25 +93,9 @@ final class ColumnRef<T> extends BaseExpr<T> {
     w.write(negated ? ' NOT IN (' : ' IN (');
     for (var i = 0; i < values.length; i++) {
       if (i > 0) w.write(', ');
-      w.write(w.addParameter(encode(values[i]), type: sqlType.driverType, hidden: hidden));
-    }
-    w.write('))');
-  });
-
-  /// Untyped IN list for runtime relation loading.
-  Expr<bool> inListDynamic(List<Object?> values, {bool negated = false}) => _Fn((w) {
-    if (values.isEmpty) {
-      w.write(negated ? 'TRUE' : 'FALSE');
-      return;
-    }
-    w.write('(');
-    writeSql(w);
-    w.write(negated ? ' NOT IN (' : ' IN (');
-    for (var i = 0; i < values.length; i++) {
-      if (i > 0) w.write(', ');
       w.write(
         w.addParameter(
-          sqlType.encodeDynamic(values[i]),
+          encode(values[i]),
           type: sqlType.driverType,
           hidden: hidden,
         ),
@@ -119,6 +103,29 @@ final class ColumnRef<T> extends BaseExpr<T> {
     }
     w.write('))');
   });
+
+  /// Untyped IN list for runtime relation loading.
+  Expr<bool> inListDynamic(List<Object?> values, {bool negated = false}) =>
+      _Fn((w) {
+        if (values.isEmpty) {
+          w.write(negated ? 'TRUE' : 'FALSE');
+          return;
+        }
+        w.write('(');
+        writeSql(w);
+        w.write(negated ? ' NOT IN (' : ' IN (');
+        for (var i = 0; i < values.length; i++) {
+          if (i > 0) w.write(', ');
+          w.write(
+            w.addParameter(
+              sqlType.encodeDynamic(values[i]),
+              type: sqlType.driverType,
+              hidden: hidden,
+            ),
+          );
+        }
+        w.write('))');
+      });
 
   Expr<bool> isNull() => _Fn((w) {
     w.write('(');
@@ -176,10 +183,8 @@ extension ColumnPatterns<T> on ColumnRef<T> {
   );
 }
 
-String _escapeLike(String value) => value
-    .replaceAll(r'\', r'\\')
-    .replaceAll('%', r'\%')
-    .replaceAll('_', r'\_');
+String _escapeLike(String value) =>
+    value.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_');
 
 extension StringColumnPatterns on ColumnRef<String> {
   Expr<bool> startsWith(String value) => like('${_escapeLike(value)}%');

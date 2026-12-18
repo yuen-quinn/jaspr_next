@@ -79,7 +79,8 @@ const _baseSqlTypes = {
 /// Generates table metadata, typed columns, insert/patch DTOs and JSON helpers
 /// for classes annotated with `@Table`.
 final class OrmGenerator extends GeneratorForAnnotation<Table> {
-  static TypeChecker _named(Type type) => TypeChecker.typeNamed(type, inPackage: _pkg);
+  static TypeChecker _named(Type type) =>
+      TypeChecker.typeNamed(type, inPackage: _pkg);
   static final _id = _named(Id);
   static final _snowflake = _named(SnowflakeId);
   static final _column = _named(Column);
@@ -100,9 +101,13 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
     ConstantReader annotation,
     BuildStep buildStep,
   ) {
-    if (element is! ClassElement || element.name == null || element.name!.isEmpty) {
+    if (element is! ClassElement ||
+        element.name == null ||
+        element.name!.isEmpty) {
       throw InvalidGenerationSourceError(
-        element is ClassElement ? '@Table class has no name.' : '@Table can only be used on classes.',
+        element is ClassElement
+            ? '@Table class has no name.'
+            : '@Table can only be used on classes.',
         element: element,
       );
     }
@@ -113,11 +118,17 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
     ];
     final relations = _parseRelations(element);
     if (fields.isEmpty) {
-      throw InvalidGenerationSourceError('@Table $className has no persisted fields.', element: element);
+      throw InvalidGenerationSourceError(
+        '@Table $className has no persisted fields.',
+        element: element,
+      );
     }
     final pks = fields.where((field) => field.primaryKey).toList();
     if (pks.isEmpty) {
-      throw InvalidGenerationSourceError('@Table $className needs at least one @Id field.', element: element);
+      throw InvalidGenerationSourceError(
+        '@Table $className needs at least one @Id field.',
+        element: element,
+      );
     }
     if (pks.length > 1) {
       for (final key in pks) {
@@ -128,7 +139,8 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
           );
         }
       }
-    } else if (pks.single.idStrategy == IdStrategy.snowflake && pks.single.baseType != 'int') {
+    } else if (pks.single.idStrategy == IdStrategy.snowflake &&
+        pks.single.baseType != 'int') {
       throw InvalidGenerationSourceError(
         'Snowflake ids require an int field ($className.${pks.single.fieldName}).',
         element: element,
@@ -154,18 +166,27 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
     final updatedObject = _updated.firstAnnotationOfExact(field);
     final deletedObject = _deleted.firstAnnotationOfExact(field);
     final versionObject = _version.firstAnnotationOfExact(field);
-    if (idObject == null && snowflakeObject == null && columnObject == null &&
-        createdObject == null && updatedObject == null &&
-        deletedObject == null && versionObject == null) {
+    if (idObject == null &&
+        snowflakeObject == null &&
+        columnObject == null &&
+        createdObject == null &&
+        updatedObject == null &&
+        deletedObject == null &&
+        versionObject == null) {
       return null;
     }
     final fieldName = field.name;
     if (fieldName == null) return null;
-    final columnReader = columnObject == null ? null : ConstantReader(columnObject);
+    final columnReader = columnObject == null
+        ? null
+        : ConstantReader(columnObject);
     final type = field.type;
     final baseType = _baseType(type);
     if (versionObject != null && baseType != 'int') {
-      throw InvalidGenerationSourceError('@Version field "${field.name}" must be int.', element: field);
+      throw InvalidGenerationSourceError(
+        '@Version field "${field.name}" must be int.',
+        element: field,
+      );
     }
     final primaryKey = idObject != null || snowflakeObject != null;
     final IdStrategy? strategy = !primaryKey
@@ -176,7 +197,8 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
               IdStrategy.snowflake.index];
     return (
       fieldName: fieldName,
-      columnName: columnReader?.peek('name')?.stringValue ?? _snakeCase(fieldName),
+      columnName:
+          columnReader?.peek('name')?.stringValue ?? _snakeCase(fieldName),
       dartType: type.getDisplayString(),
       baseType: baseType,
       nullable: type.nullabilitySuffix == NullabilitySuffix.question,
@@ -198,7 +220,6 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
       isEnum: type.element is EnumElement,
     );
   }
-
 
   List<_Rel> _parseRelations(ClassElement element) {
     final result = <_Rel>[];
@@ -257,13 +278,15 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
       );
     }
     final targetBase = _baseType(targetType);
-    if ((kind == RelationKind.oneToMany || kind == RelationKind.manyToMany) && !isList) {
+    if ((kind == RelationKind.oneToMany || kind == RelationKind.manyToMany) &&
+        !isList) {
       throw InvalidGenerationSourceError(
         '@${kind.name} field "$fieldName" must be a List<$targetBase>.',
         element: field,
       );
     }
-    if ((kind == RelationKind.manyToOne || kind == RelationKind.oneToOne) && isList) {
+    if ((kind == RelationKind.manyToOne || kind == RelationKind.oneToOne) &&
+        isList) {
       throw InvalidGenerationSourceError(
         '@${kind.name} field "$fieldName" cannot be a list; use @OneToMany or @ManyToMany.',
         element: field,
@@ -273,6 +296,7 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
       final value = reader.peek(key);
       return value == null || value.isNull ? null : value.stringValue;
     }
+
     return _Rel(
       fieldName: fieldName,
       kind: kind,
@@ -320,7 +344,9 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
   }
 
   _F _columnFor(_ModelInfo model, String columnName, String context) {
-    final match = model.columns.where((field) => field.columnName == columnName).firstOrNull;
+    final match = model.columns
+        .where((field) => field.columnName == columnName)
+        .firstOrNull;
     if (match == null) {
       throw InvalidGenerationSourceError(
         '$context: column "$columnName" was not found on ${model.className}.',
@@ -342,7 +368,9 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
   }
 
   String _mappedForeignKey(_ModelInfo target, String mappedBy, String context) {
-    final relation = target.relations.where((rel) => rel.fieldName == mappedBy).firstOrNull;
+    final relation = target.relations
+        .where((rel) => rel.fieldName == mappedBy)
+        .firstOrNull;
     if (relation == null) {
       throw InvalidGenerationSourceError(
         '$context: mappedBy "$mappedBy" was not found on ${target.className}.',
@@ -352,7 +380,11 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
     return relation.foreignKey ?? '${_snakeCase(mappedBy)}_id';
   }
 
-  _ResolvedRel _resolveRelation(_Rel rel, _ModelInfo source, Map<String, _ModelInfo> cache) {
+  _ResolvedRel _resolveRelation(
+    _Rel rel,
+    _ModelInfo source,
+    Map<String, _ModelInfo> cache,
+  ) {
     final target = _modelInfo(rel.targetElement, cache);
     final context = '@${rel.kind.name} ${source.className}.${rel.fieldName}';
     final bool isInverse;
@@ -373,7 +405,8 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
         isInverse = false;
         isMany = false;
       case RelationKind.oneToMany:
-        final fk = rel.foreignKey ??
+        final fk =
+            rel.foreignKey ??
             (rel.mappedBy != null
                 ? _mappedForeignKey(target, rel.mappedBy!, context)
                 : '${_snakeCase(source.className)}_id');
@@ -384,7 +417,9 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
         isMany = true;
       case RelationKind.oneToOne:
         if (rel.mappedBy != null) {
-          final fk = rel.foreignKey ?? _mappedForeignKey(target, rel.mappedBy!, context);
+          final fk =
+              rel.foreignKey ??
+              _mappedForeignKey(target, rel.mappedBy!, context);
           sourceColumn = rel.localKey ?? _primaryKeyColumn(source, context);
           targetColumn = fk;
           targetFkField = _columnFor(target, fk, context).fieldName;
@@ -407,8 +442,10 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
         sourceColumn = _primaryKeyColumn(source, context);
         targetColumn = _primaryKeyColumn(target, context);
         through = rel.through;
-        throughSource = rel.sourceColumn ?? '${_snakeCase(source.className)}_id';
-        throughTarget = rel.targetColumn ?? '${_snakeCase(target.className)}_id';
+        throughSource =
+            rel.sourceColumn ?? '${_snakeCase(source.className)}_id';
+        throughTarget =
+            rel.targetColumn ?? '${_snakeCase(target.className)}_id';
         isInverse = true;
         isMany = true;
     }
@@ -432,7 +469,11 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
     );
   }
 
-  String _construct(_ModelInfo model, {String? fieldName, String? replacement}) {
+  String _construct(
+    _ModelInfo model, {
+    String? fieldName,
+    String? replacement,
+  }) {
     final args = <String>[
       for (final field in model.columns)
         '${field.fieldName}: ${field.fieldName == fieldName ? replacement : 'e.${field.fieldName}'}',
@@ -442,7 +483,8 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
     return '${model.className}(${args.join(', ')})';
   }
 
-  String _cap(String name) => name.isEmpty ? name : '${name[0].toUpperCase()}${name.substring(1)}';
+  String _cap(String name) =>
+      name.isEmpty ? name : '${name[0].toUpperCase()}${name.substring(1)}';
 
   String _generate({
     required String className,
@@ -465,29 +507,35 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
       relations: relations,
     );
     final cache = <String, _ModelInfo>{className: source};
-    final resolved = [for (final relation in relations) _resolveRelation(relation, source, cache)];
+    final resolved = [
+      for (final relation in relations)
+        _resolveRelation(relation, source, cache),
+    ];
 
-    final columnLines = fields.map((f) {
-      final args = [
-        "name: '${f.columnName}'",
-        'sqlType: ${f.sqlTypeExpression}',
-        "tableName: '$tableName'",
-        "schema: '$schema'",
-        'alias: alias',
-        if (f.nullable) 'nullable: true',
-        if (f.hidden) 'hidden: true',
-        if (f.unique) 'unique: true',
-        if (f.primaryKey) 'primaryKey: true',
-        if (f.idStrategy == IdStrategy.autoIncrement) 'autoIncrement: true',
-        if (f.version) 'version: true',
-        if (f.createdAt) 'createdAt: true',
-        if (f.updatedAt) 'updatedAt: true',
-        if (f.deletedAt) 'deletedAt: true',
-        if (f.defaultValue != null) 'defaultValue: ${f.defaultValue}',
-        if (f.idStrategy != null) 'idStrategy: IdStrategy.${f.idStrategy!.name}',
-      ];
-      return '    ${f.fieldName} = ColumnRef<${f.dartType}>(${args.join(', ')});';
-    }).join('\n');
+    final columnLines = fields
+        .map((f) {
+          final args = [
+            "name: '${f.columnName}'",
+            'sqlType: ${f.sqlTypeExpression}',
+            "tableName: '$tableName'",
+            "schema: '$schema'",
+            'alias: alias',
+            if (f.nullable) 'nullable: true',
+            if (f.hidden) 'hidden: true',
+            if (f.unique) 'unique: true',
+            if (f.primaryKey) 'primaryKey: true',
+            if (f.idStrategy == IdStrategy.autoIncrement) 'autoIncrement: true',
+            if (f.version) 'version: true',
+            if (f.createdAt) 'createdAt: true',
+            if (f.updatedAt) 'updatedAt: true',
+            if (f.deletedAt) 'deletedAt: true',
+            if (f.defaultValue != null) 'defaultValue: ${f.defaultValue}',
+            if (f.idStrategy != null)
+              'idStrategy: IdStrategy.${f.idStrategy!.name}',
+          ];
+          return '    ${f.fieldName} = ColumnRef<${f.dartType}>(${args.join(', ')});';
+        })
+        .join('\n');
 
     final relationInits = <String>[];
     final relationDecls = <String>[];
@@ -500,8 +548,8 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
       final attachHelper = '\$${className}Attach$cap';
       final attachExpr = r.isMany
           ? (r.rel.nullable
-              ? 'value == null ? null : (value as List).cast<$targetClass>()'
-              : '(value as List).cast<$targetClass>()')
+                ? 'value == null ? null : (value as List).cast<$targetClass>()'
+                : '(value as List).cast<$targetClass>()')
           : 'value as $targetClass${r.rel.nullable ? '?' : ''}';
       relationHelpers.add(
         '$className $attachHelper($className e, Object? value) => '
@@ -509,7 +557,9 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
       );
       String? setSourceHelper;
       if (r.sourceFkField != null) {
-        final fkField = source.columns.firstWhere((f) => f.fieldName == r.sourceFkField);
+        final fkField = source.columns.firstWhere(
+          (f) => f.fieldName == r.sourceFkField,
+        );
         setSourceHelper = '\$${className}Set${cap}Source';
         relationHelpers.add(
           '$className $setSourceHelper($className e, Object? key) => '
@@ -518,7 +568,9 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
       }
       String? setTargetHelper;
       if (r.targetFkField != null) {
-        final fkField = r.target.columns.firstWhere((f) => f.fieldName == r.targetFkField);
+        final fkField = r.target.columns.firstWhere(
+          (f) => f.fieldName == r.targetFkField,
+        );
         setTargetHelper = '\$${className}Set${cap}Target';
         relationHelpers.add(
           '$targetClass $setTargetHelper($targetClass e, Object? key) => '
@@ -561,18 +613,26 @@ final class OrmGenerator extends GeneratorForAnnotation<Table> {
         .join('\n\n');
     final allRefs = fields.map((f) => '    ${f.fieldName},').join('\n');
     final fromRow = fields
-        .map((f) => "    ${f.fieldName}: cols.${f.fieldName}.decode(row['${f.columnName}']),")
+        .map(
+          (f) =>
+              "    ${f.fieldName}: cols.${f.fieldName}.decode(row['${f.columnName}']),",
+        )
         .join('\n');
     final pks = fields.where((f) => f.primaryKey).toList();
     final String find;
     if (pks.length == 1) {
       final pk = pks.single;
-      find = '  Future<$className?> findByPk(${pk.dartType} id) =>\n'
+      find =
+          '  Future<$className?> findByPk(${pk.dartType} id) =>\n'
           '      where((row) => row.${pk.fieldName}.eq(id)).firstOrNull();';
     } else {
-      final record = '({${pks.map((f) => '${f.dartType} ${f.fieldName}').join(', ')}})';
-      final predicate = pks.map((f) => 'row.${f.fieldName}.eq(key.${f.fieldName})').join(' & ');
-      find = '  Future<$className?> findByPk($record key) =>\n'
+      final record =
+          '({${pks.map((f) => '${f.dartType} ${f.fieldName}').join(', ')}})';
+      final predicate = pks
+          .map((f) => 'row.${f.fieldName}.eq(key.${f.fieldName})')
+          .join(' & ');
+      find =
+          '  Future<$className?> findByPk($record key) =>\n'
           '      where((row) => $predicate).firstOrNull();';
     }
 
@@ -602,19 +662,21 @@ ${resolved.map((r) => '    cols.${r.rel.fieldName},').join('\n')}
   ];
 ''';
 
-    final lazyMethods = resolved.map((r) {
-      final cap = _cap(r.rel.fieldName);
-      final targetClass = r.target.className;
-      final ref = '$gateway.cols.${r.rel.fieldName}';
-      if (r.isMany) {
-        return '''  Future<List<$targetClass>> load$cap({OrmSession? session}) async {
+    final lazyMethods = resolved
+        .map((r) {
+          final cap = _cap(r.rel.fieldName);
+          final targetClass = r.target.className;
+          final ref = '$gateway.cols.${r.rel.fieldName}';
+          if (r.isMany) {
+            return '''  Future<List<$targetClass>> load$cap({OrmSession? session}) async {
     final rows = await (session ?? OrmSession.current).loadRelationMany(this, $ref);
     return rows.cast<$targetClass>();
   }''';
-      }
-      return '''  Future<$targetClass?> load$cap({OrmSession? session}) async =>
+          }
+          return '''  Future<$targetClass?> load$cap({OrmSession? session}) async =>
       (await (session ?? OrmSession.current).loadRelationOne(this, $ref)) as $targetClass?;''';
-    }).join('\n\n');
+        })
+        .join('\n\n');
     final lazyExtension = resolved.isEmpty
         ? ''
         : '''
@@ -696,9 +758,14 @@ ${lazyExtension}''');
 
   void _writeInsert(StringBuffer b, String className, List<_F> fields) {
     final params = fields
-        .map((f) => '    ${!f.nullable && f.defaultValue == null ? 'required ' : ''}this.${f.fieldName},')
+        .map(
+          (f) =>
+              '    ${!f.nullable && f.defaultValue == null ? 'required ' : ''}this.${f.fieldName},',
+        )
         .join('\n');
-    final decls = fields.map((f) => '  final ${f.dartType} ${f.fieldName};').join('\n');
+    final decls = fields
+        .map((f) => '  final ${f.dartType} ${f.fieldName};')
+        .join('\n');
     final rows = fields
         .map(
           (f) => f.nullable
@@ -725,13 +792,17 @@ $rows
 
   void _writePatch(StringBuffer b, String className, List<_F> fields) {
     final params = fields.map((f) => '    this.${f.fieldName},').join('\n');
-    final decls = fields.map((f) => '  final Optional<${f.dartType}>? ${f.fieldName};').join('\n');
-    final body = fields.map((f) {
-      final n = f.fieldName;
-      return '    if ($n != null) {\n'
-          "      row['${f.columnName}'] = $n!.isNull ? null : $n!.value;\n"
-          '    }';
-    }).join('\n');
+    final decls = fields
+        .map((f) => '  final Optional<${f.dartType}>? ${f.fieldName};')
+        .join('\n');
+    final body = fields
+        .map((f) {
+          final n = f.fieldName;
+          return '    if ($n != null) {\n'
+              "      row['${f.columnName}'] = $n!.isNull ? null : $n!.value;\n"
+              '    }';
+        })
+        .join('\n');
     b.write('''
 final class ${className}Patch implements PatchDto<$className> {
   const ${className}Patch({
@@ -752,10 +823,15 @@ $body
   }
 
   void _writeJson(StringBuffer b, String className, List<_F> fields) {
-    final entries = fields.where((f) => !f.hidden).map((f) {
-      final entry = "'${f.columnName}': ${_jsonValue(f)},";
-      return f.nullable ? '      if (${f.fieldName} != null) $entry' : '      $entry';
-    }).join('\n');
+    final entries = fields
+        .where((f) => !f.hidden)
+        .map((f) {
+          final entry = "'${f.columnName}': ${_jsonValue(f)},";
+          return f.nullable
+              ? '      if (${f.fieldName} != null) $entry'
+              : '      $entry';
+        })
+        .join('\n');
     b.write('''
 extension ${className}OrmJson on $className {
   Map<String, Object?> toJson() {
@@ -775,7 +851,8 @@ $entries
       conversion = 'toString()';
     } else if (field.baseType == 'DateTime') {
       conversion = 'toUtc().toIso8601String()';
-    } else if (field.baseType == 'Decimal' || field.baseType.startsWith('Range<')) {
+    } else if (field.baseType == 'Decimal' ||
+        field.baseType.startsWith('Range<')) {
       conversion = 'toString()';
     } else if (field.isEnum) {
       conversion = 'name';
@@ -790,7 +867,8 @@ $entries
       !(f.createdAt || f.updatedAt || f.deletedAt || f.version);
 
   bool _isPatchable(_F f) =>
-      !f.primaryKey && !(f.createdAt || f.updatedAt || f.deletedAt || f.version);
+      !f.primaryKey &&
+      !(f.createdAt || f.updatedAt || f.deletedAt || f.version);
 
   int? _enumIndex(ConstantReader reader, String field) {
     final value = reader.peek(field)?.objectValue;
@@ -840,24 +918,30 @@ $entries
     return null;
   }
 
-  String _baseType(DartType type) => type.getDisplayString().replaceFirst(RegExp(r'\?$'), '');
+  String _baseType(DartType type) =>
+      type.getDisplayString().replaceFirst(RegExp(r'\?$'), '');
 
   String _snakeCase(String input) => [
     for (var i = 0; i < input.length; i++)
-      if (i != 0 && input[i].toUpperCase() == input[i] && input[i].toLowerCase() != input[i])
+      if (i != 0 &&
+          input[i].toUpperCase() == input[i] &&
+          input[i].toLowerCase() != input[i])
         '_${input[i].toLowerCase()}'
       else
         input[i].toLowerCase(),
   ].join();
 
   String _pluralize(String input) {
-    if (input.endsWith('y') && input.length > 1 && !'aeiou'.contains(input[input.length - 2].toLowerCase())) {
+    if (input.endsWith('y') &&
+        input.length > 1 &&
+        !'aeiou'.contains(input[input.length - 2].toLowerCase())) {
       return '${input.substring(0, input.length - 1)}ies';
     }
-    return RegExp(r'(s|x|z|ch|sh)$').hasMatch(input) ? '${input}es' : '${input}s';
+    return RegExp(r'(s|x|z|ch|sh)$').hasMatch(input)
+        ? '${input}es'
+        : '${input}s';
   }
 }
-
 
 final class _Rel {
   _Rel({

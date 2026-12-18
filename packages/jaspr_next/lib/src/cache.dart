@@ -18,12 +18,20 @@ abstract interface class CacheStore {
   void clear();
 }
 
-typedef _CacheEntry = ({Future<Object?> future, DateTime? expiresAt, Set<String> tags});
+typedef _CacheEntry = ({
+  Future<Object?> future,
+  DateTime? expiresAt,
+  Set<String> tags,
+});
 
 class MemoryCacheStore implements CacheStore {
   MemoryCacheStore({this.maxEntries = 1000}) {
     if (maxEntries <= 0) {
-      throw ArgumentError.value(maxEntries, 'maxEntries', 'must be greater than 0');
+      throw ArgumentError.value(
+        maxEntries,
+        'maxEntries',
+        'must be greater than 0',
+      );
     }
   }
 
@@ -39,12 +47,17 @@ class MemoryCacheStore implements CacheStore {
   }) {
     final now = DateTime.now();
     final existing = _entries.remove(key);
-    if (existing != null && (existing.expiresAt == null || existing.expiresAt!.isAfter(now))) {
+    if (existing != null &&
+        (existing.expiresAt == null || existing.expiresAt!.isAfter(now))) {
       _entries[key] = existing;
       return existing.future.then((value) => value as T);
     }
     final future = compute();
-    final entry = (future: future, expiresAt: ttl == null ? null : now.add(ttl), tags: {...tags});
+    final entry = (
+      future: future,
+      expiresAt: ttl == null ? null : now.add(ttl),
+      tags: {...tags},
+    );
     _entries[key] = entry;
     while (_entries.length > maxEntries) {
       _entries.remove(_entries.keys.first);
@@ -65,13 +78,15 @@ class MemoryCacheStore implements CacheStore {
   }
 
   @override
-  int invalidateTag(String tag) => _removeWhere((_, entry) => entry.tags.contains(tag));
+  int invalidateTag(String tag) =>
+      _removeWhere((_, entry) => entry.tags.contains(tag));
 
   @override
   int invalidatePath(String path) {
     final base = 'page:${_normalizePath(path)}';
     return _removeWhere(
-      (key, _) => key == base || key.startsWith('$base/') || key.startsWith('$base?'),
+      (key, _) =>
+          key == base || key.startsWith('$base/') || key.startsWith('$base?'),
     );
   }
 

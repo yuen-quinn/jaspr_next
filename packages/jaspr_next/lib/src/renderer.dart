@@ -22,8 +22,16 @@ class RenderedContent {
 
 /// Isolates direct Jaspr server rendering APIs behind one adapter.
 class JasprRenderer {
-  JasprRenderer() {
-    if (!jaspr.Jaspr.isInitialized) jaspr.Jaspr.initializeApp();
+  /// Creates a renderer, initializing Jaspr with [options] when provided.
+  ///
+  /// Passing the generated `defaultServerOptions` registers `@client`
+  /// components and injects the client entrypoint script into documents.
+  JasprRenderer({jaspr.ServerOptions? options}) {
+    if (!jaspr.Jaspr.isInitialized || options != null) {
+      jaspr.Jaspr.initializeApp(
+        options: options ?? const jaspr.ServerOptions(),
+      );
+    }
   }
 
   /// Renders a full HTML document.
@@ -47,7 +55,8 @@ class JasprRenderer {
         meta: meta,
         head: [
           ...head,
-          if (includeClientRuntime) const script(src: '/_nj/client.js', defer: true),
+          if (includeClientRuntime)
+            const script(src: '/_nj/client.js', defer: true),
         ],
         body: dir == null
             ? body
@@ -68,5 +77,9 @@ class JasprRenderer {
 
   /// Renders a bare HTML fragment (no `<html>`/`<head>`/`<body>` wrapper).
   Future<Uint8List> renderFragment(Component body, Request request) async =>
-      (await jaspr.renderComponent(body, request: request, standalone: true)).body;
+      (await jaspr.renderComponent(
+        body,
+        request: request,
+        standalone: true,
+      )).body;
 }

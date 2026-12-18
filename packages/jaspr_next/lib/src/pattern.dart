@@ -4,7 +4,7 @@ library;
 
 import 'dart:math' as math;
 
-typedef _Seg = ({int rank, String value, bool minOne});
+typedef _Seg = ({int rank, String value, bool minOne, bool optional});
 
 class PathPattern {
   static final RegExp _placeholder = RegExp(r':([A-Za-z_][A-Za-z0-9_]*)\*?');
@@ -16,23 +16,53 @@ class PathPattern {
 
   static List<_Seg> _parse(String pattern) {
     final raw = pattern.split('/').where((s) => s.isNotEmpty).toList();
-    return [for (var i = 0; i < raw.length; i++) _parseSegment(raw, i, pattern)];
+    return [
+      for (var i = 0; i < raw.length; i++) _parseSegment(raw, i, pattern),
+    ];
   }
 
   static _Seg _parseSegment(List<String> raw, int i, String pattern) {
     final segment = raw[i];
-    final isBracket = segment.startsWith('[') && segment.endsWith(']');
-    if (!isBracket && !segment.startsWith(':')) return (rank: 3, value: segment, minOne: false);
-    final inner = isBracket ? segment.substring(1, segment.length - 1) : segment.substring(1);
+    final optionalCatchAll = segment.startsWith('[[') && segment.endsWith(']]');
+    final isBracket =
+        !optionalCatchAll && segment.startsWith('[') && segment.endsWith(']');
+    if (!optionalCatchAll && !isBracket && !segment.startsWith(':')) {
+      return (rank: 3, value: segment, minOne: false, optional: false);
+    }
+    if (optionalCatchAll) {
+      final inner = segment.substring(2, segment.length - 2);
+      if (!inner.startsWith('...')) {
+        throw FormatException(
+          'Invalid optional segment "$segment" in "$pattern"',
+        );
+      }
+      if (i != raw.length - 1) {
+        throw FormatException('Catch-all segment must be last in "$pattern"');
+      }
+      return (
+        rank: 0,
+        value: inner.substring(3),
+        minOne: false,
+        optional: true,
+      );
+    }
+    final inner = isBracket
+        ? segment.substring(1, segment.length - 1)
+        : segment.substring(1);
     if (!inner.startsWith('...') && !inner.endsWith('*')) {
-      return (rank: 2, value: inner, minOne: false);
+      return (rank: 2, value: inner, minOne: false, optional: false);
     }
     if (i != raw.length - 1) {
       throw FormatException('Catch-all segment must be last in "$pattern"');
     }
     return isBracket
-        ? (rank: 1, value: inner.substring(3), minOne: true)
-        : (rank: 1, value: inner.substring(0, inner.length - 1), minOne: false);
+        ? (rank: 1, value: inner.substring(3), minOne: true, optional: false)
+        : (
+            rank: 1,
+            value: inner.substring(0, inner.length - 1),
+            minOne: false,
+            optional: false,
+          );
   }
 
   static List<String> splitPath(String path) =>
@@ -48,10 +78,17 @@ class PathPattern {
   Map<String, String>? match(List<String> pathSegments) =>
       _run(pathSegments, <String, String>{});
 
-  Map<String, String>? _run(List<String> pathSegments, Map<String, String>? params) {
+  Map<String, String>? _run(
+    List<String> pathSegments,
+    Map<String, String>? params,
+  ) {
     var index = 0;
     for (final segment in _segments) {
-      if (segment.rank == 1) {
+      if (segment.rank <= 1) {
+        if (segment.optional && index == pathSegments.length) {
+          index = pathSegments.length;
+          continue;
+        }
         if (segment.minOne && pathSegments.length - index < 1) return null;
         params?[segment.value] = pathSegments.sublist(index).join('/');
         index = pathSegments.length;
@@ -78,16 +115,28 @@ class PathPattern {
         parts.add(segment.value);
       } else if (segment.rank == 2) {
         parts.add(_param(params, segment.value, allowEmpty: true));
+      } else if (segment.rank == 0) {
+        final value = params[segment.value];
+        if (value == null || value.isEmpty) continue;
+        parts.addAll(value.split('/').where((p) => p.isNotEmpty));
       } else {
         parts.addAll(
-          _param(params, segment.value, allowEmpty: !segment.minOne).split('/').where((p) => p.isNotEmpty),
+          _param(
+            params,
+            segment.value,
+            allowEmpty: !segment.minOne,
+          ).split('/').where((p) => p.isNotEmpty),
         );
       }
     }
     return joinPath(parts);
   }
 
-  String _param(Map<String, String> params, String name, {required bool allowEmpty}) {
+  String _param(
+    Map<String, String> params,
+    String name, {
+    required bool allowEmpty,
+  }) {
     final value = params[name];
     if (value == null || (!allowEmpty && value.isEmpty)) {
       throw ArgumentError('Missing parameter "$name" for pattern "$source"');
@@ -96,10 +145,11 @@ class PathPattern {
   }
 
   /// Substitutes `:name` placeholders in [target] using captured [params].
-  String substitute(String target, Map<String, String> params) => target.replaceAllMapped(
-    _placeholder,
-    (match) => params[match.group(1)!] ?? match.group(0)!,
-  );
+  String substitute(String target, Map<String, String> params) =>
+      target.replaceAllMapped(
+        _placeholder,
+        (match) => params[match.group(1)!] ?? match.group(0)!,
+      );
 
   /// Higher specificity first: static > dynamic > catch-all at the first differing segment.
   static int compareSpecificity(PathPattern a, PathPattern b) {

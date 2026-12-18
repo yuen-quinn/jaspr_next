@@ -23,5 +23,6 @@ final class _NullOptional<T> extends Optional<T> {
   @override
   bool get isNull => true;
   @override
-  T get value => throw StateError('Optional.nullValue() does not carry a value.');
+  T get value =>
+      throw StateError('Optional.nullValue() does not carry a value.');
 }

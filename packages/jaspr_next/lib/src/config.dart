@@ -1,3 +1,5 @@
+import 'package:jaspr/server.dart' show ServerOptions;
+
 import 'context.dart';
 import 'exceptions.dart';
 import 'i18n.dart';
@@ -33,6 +35,19 @@ class HeaderRule {
   const HeaderRule({required this.source, required this.headers});
 }
 
+class ServerActionsConfig {
+  /// Maximum request body size in bytes.
+  final int bodySizeLimit;
+
+  /// Extra origins allowed to call actions, in addition to the request origin.
+  final Set<String> allowedOrigins;
+
+  const ServerActionsConfig({
+    this.bodySizeLimit = 1024 * 1024,
+    this.allowedOrigins = const {},
+  });
+}
+
 class JasprNextConfig {
   /// Directory containing the file-system routes (Next.js-style `app/` root),
   /// relative to the project root. Defaults to `lib/app`.
@@ -43,6 +58,12 @@ class JasprNextConfig {
   final String prerenderDir;
   final bool debug;
   final bool enableClientRuntime;
+
+  /// Stream the document shell before resolving [Suspense] boundaries.
+  final bool streaming;
+
+  /// Enables `/_nj/dev/version` and browser auto-reload (used by `jaspr_next dev`).
+  final bool devReload;
   final List<RedirectRule> redirects;
   final List<RewriteRule> rewrites;
   final List<HeaderRule> headers;
@@ -60,6 +81,16 @@ class JasprNextConfig {
   /// translation lookups are disabled.
   final I18nConfig? i18n;
 
+  /// Server action limits and origin policy.
+  final ServerActionsConfig serverActions;
+
+  /// Jaspr server options, usually the generated `defaultServerOptions` from
+  /// the app's `lib/main.server.options.dart`.
+  ///
+  /// Supplying it registers `@client` components for SSR/hydration and adds
+  /// the compiled client entrypoint script to rendered documents.
+  final ServerOptions? serverOptions;
+
   const JasprNextConfig({
     this.appDir = 'lib/app',
     this.port = 8080,
@@ -68,6 +99,8 @@ class JasprNextConfig {
     this.prerenderDir = 'static',
     this.debug = false,
     this.enableClientRuntime = true,
+    this.streaming = false,
+    this.devReload = false,
     this.redirects = const [],
     this.rewrites = const [],
     this.headers = const [],
@@ -75,5 +108,7 @@ class JasprNextConfig {
     this.riverpodOverrides,
     this.errorMapper,
     this.i18n,
+    this.serverActions = const ServerActionsConfig(),
+    this.serverOptions,
   });
 }

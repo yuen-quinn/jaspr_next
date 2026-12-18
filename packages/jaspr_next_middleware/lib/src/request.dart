@@ -9,7 +9,8 @@ import 'headers.dart';
 import 'next_url.dart';
 
 /// Resolves request-scoped services for [NextRequest.get].
-typedef NextRequestServiceResolver = Map<Type, Object?> Function(NextRequest ctx);
+typedef NextRequestServiceResolver =
+    Map<Type, Object?> Function(NextRequest ctx);
 
 /// The request passed to Next.js-style middleware.
 ///
@@ -19,22 +20,16 @@ typedef NextRequestServiceResolver = Map<Type, Object?> Function(NextRequest ctx
 /// API routes and actions.
 class NextRequest {
   NextRequest(
-    Request request, {
-    required String path,
+    Request initialRequest, {
+    required this.path,
     NextRequestServiceResolver? services,
     this.debug = false,
     Uri? url,
-  }) : _request = request,
-       _path = path,
+  }) : request = initialRequest,
        _servicesFactory = services,
-       _headers = NextHeaders(request.headers),
-       _query = Map<String, String>.of(request.url.queryParameters),
-       _queryAll = {
-         for (final entry in request.url.queryParametersAll.entries)
-           entry.key: [...entry.value],
-       },
-       _cookies = RequestCookies.fromHeader(request.headers['cookie']),
-       _nextUrl = NextURL.fromUri(url ?? request.requestedUri) {
+       _headers = NextHeaders(initialRequest.headers),
+       _cookies = RequestCookies.fromHeader(initialRequest.headers['cookie']),
+       nextUrl = NextURL.fromUri(url ?? initialRequest.requestedUri) {
     _cookies.onChanged = () {
       final header = _cookies.toHeader();
       if (header == null) {
@@ -45,14 +40,14 @@ class NextRequest {
     };
   }
 
-  Request _request;
-  String _path;
+  Request request;
+  String path;
   final bool debug;
   final NextRequestServiceResolver? _servicesFactory;
   final NextHeaders _headers;
   final RequestCookies _cookies;
-  final Map<String, String> _query;
-  final Map<String, List<String>> _queryAll;
+  Map<String, String>? _query;
+  Map<String, List<String>>? _queryAll;
   final Map<String, Object?> locals = {};
   final Map<String, Future<Object?>> _memo = {};
   Map<Type, Object?>? _services;
@@ -69,24 +64,9 @@ class NextRequest {
   /// `Set-Cookie` headers to merge into the final response (`ctx.setCookie`).
   final List<String> setCookies = [];
 
-  NextURL _nextUrl;
-
   /// The URL being routed, as a mutable [NextURL] (`pathname`, `searchParams`,
   /// `clone()`, ...).
-  NextURL get nextUrl => _nextUrl;
-
-  set nextUrl(NextURL value) => _nextUrl = value;
-
-  Request get request => _request;
-
-  /// Replaces the underlying shelf request (used when middleware mutates
-  /// request headers/cookies).
-  set request(Request value) => _request = value;
-
-  String get path => _path;
-
-  /// Updates the routing path (used by rewrites).
-  set path(String value) => _path = value;
+  NextURL nextUrl;
 
   /// Case-insensitive, mutable request headers. Mutations made by middleware
   /// are visible to downstream pages, API routes and actions.
@@ -97,13 +77,19 @@ class NextRequest {
   RequestCookies get cookies => _cookies;
 
   /// Query parameters of the incoming request.
-  Map<String, String> get query => _query;
+  Map<String, String> get query =>
+      _query ??= Map<String, String>.of(request.url.queryParameters);
 
   String get method => request.method.toUpperCase();
   Uri get uri => request.requestedUri;
   String? get requestId => locals['requestId'] as String?;
   String? header(String name) => headers.get(name);
-  List<String> queryAll(String name) => _queryAll[name] ?? const [];
+  List<String> queryAll(String name) =>
+      (_queryAll ??= {
+        for (final entry in request.url.queryParametersAll.entries)
+          entry.key: [...entry.value],
+      })[name] ??
+      const [];
 
   /// Full request URL string.
   String get url => request.requestedUri.toString();
@@ -122,14 +108,11 @@ class NextRequest {
 
   /// Replaces the query parameters (used by middleware rewrites).
   void replaceQuery(Uri uri) {
-    _query
-      ..clear()
-      ..addAll(uri.queryParameters);
-    _queryAll
-      ..clear()
-      ..addAll({
-        for (final entry in uri.queryParametersAll.entries) entry.key: [...entry.value],
-      });
+    _query = Map<String, String>.of(uri.queryParameters);
+    _queryAll = {
+      for (final entry in uri.queryParametersAll.entries)
+        entry.key: [...entry.value],
+    };
   }
 
   /// Sets a response header on the eventual response.
@@ -178,7 +161,7 @@ class NextRequest {
     try {
       return await future;
     } catch (_) {
-      _memo.remove(key);
+      unawaited(_memo.remove(key));
       rethrow;
     }
   }

@@ -14,8 +14,12 @@ final class SqlType<T> {
     this.identityEncode = false,
   });
 
-  const SqlType.identity(this.sqlName, this.encodeValue, this.decodeValue, {this.driverType})
-    : identityEncode = true;
+  const SqlType.identity(
+    this.sqlName,
+    this.encodeValue,
+    this.decodeValue, {
+    this.driverType,
+  }) : identityEncode = true;
 
   final String sqlName;
   final Object? Function(T value) encodeValue;
@@ -23,33 +27,85 @@ final class SqlType<T> {
   final Type? driverType;
   final bool identityEncode;
 
-  static const SqlType<int> bigint = SqlType.identity('bigint', _idInt, _decodeInt);
-  static const SqlType<int> integer = SqlType.identity('integer', _idInt, _decodeInt);
-  static const SqlType<bool> boolean = SqlType.identity('boolean', _idBool, _decodeBool);
-  static const SqlType<double> doublePrecision =
-      SqlType.identity('double precision', _idDouble, _decodeDouble);
-  static const SqlType<String> text = SqlType.identity('text', _idString, _decodeString);
-  static const SqlType<String> uuid = SqlType.identity('uuid', _idString, _decodeString);
-  static const SqlType<String> inet = SqlType.identity('inet', _idString, _decodeString);
-  static const SqlType<DateTime> timestamptz =
-      SqlType._('timestamptz', encodeValue: _encodeDateTime, decodeValue: _decodeDateTime);
-  static const SqlType<DateTime> date =
-      SqlType._('date', encodeValue: _encodeDateTime, decodeValue: _decodeDateTime);
-  static const SqlType<Uint8List> bytea = SqlType.identity('bytea', _idBytes, _decodeBytes);
-  static const SqlType<Object?> jsonb =
-      SqlType._('jsonb', encodeValue: _encodeJson, decodeValue: _decodeJson);
-  static const SqlType<List<String>> textArray =
-      SqlType.identity('text[]', _idGeneric, _decodeStringList, driverType: Type.textArray);
+  static const SqlType<int> bigint = SqlType.identity(
+    'bigint',
+    _idInt,
+    _decodeInt,
+  );
+  static const SqlType<int> integer = SqlType.identity(
+    'integer',
+    _idInt,
+    _decodeInt,
+  );
+  static const SqlType<bool> boolean = SqlType.identity(
+    'boolean',
+    _idBool,
+    _decodeBool,
+  );
+  static const SqlType<double> doublePrecision = SqlType.identity(
+    'double precision',
+    _idDouble,
+    _decodeDouble,
+  );
+  static const SqlType<String> text = SqlType.identity(
+    'text',
+    _idString,
+    _decodeString,
+  );
+  static const SqlType<String> uuid = SqlType.identity(
+    'uuid',
+    _idString,
+    _decodeString,
+  );
+  static const SqlType<String> inet = SqlType.identity(
+    'inet',
+    _idString,
+    _decodeString,
+  );
+  static const SqlType<DateTime> timestamptz = SqlType._(
+    'timestamptz',
+    encodeValue: _encodeDateTime,
+    decodeValue: _decodeDateTime,
+  );
+  static const SqlType<DateTime> date = SqlType._(
+    'date',
+    encodeValue: _encodeDateTime,
+    decodeValue: _decodeDateTime,
+  );
+  static const SqlType<Uint8List> bytea = SqlType.identity(
+    'bytea',
+    _idBytes,
+    _decodeBytes,
+  );
+  static const SqlType<Object?> jsonb = SqlType._(
+    'jsonb',
+    encodeValue: _encodeJson,
+    decodeValue: _decodeJson,
+  );
+  static const SqlType<List<String>> textArray = SqlType.identity(
+    'text[]',
+    _idGeneric,
+    _decodeStringList,
+    driverType: Type.textArray,
+  );
   static const SqlType<List<int>> bigintArray = SqlType.identity(
     'bigint[]',
     _idGeneric,
     _decodeIntList,
     driverType: Type.bigIntegerArray,
   );
-  static const SqlType<List<String>> uuidArray =
-      SqlType.identity('uuid[]', _idGeneric, _decodeStringList, driverType: Type.uuidArray);
-  static const SqlType<Range<int>> int4Range =
-      SqlType.identity('int4range', _idGeneric, _decodeRangeInt, driverType: Type.integerRange);
+  static const SqlType<List<String>> uuidArray = SqlType.identity(
+    'uuid[]',
+    _idGeneric,
+    _decodeStringList,
+    driverType: Type.uuidArray,
+  );
+  static const SqlType<Range<int>> int4Range = SqlType.identity(
+    'int4range',
+    _idGeneric,
+    _decodeRangeInt,
+    driverType: Type.integerRange,
+  );
   static const SqlType<Range<DateTime>> timestamptzRange = SqlType.identity(
     'tstzrange',
     _idGeneric,
@@ -71,13 +127,17 @@ final class SqlType<T> {
 
   /// `varchar(length)`.
   static SqlType<String> varchar(int length) {
-    if (length <= 0) throw ArgumentError.value(length, 'length', 'must be positive');
+    if (length <= 0) {
+      throw ArgumentError.value(length, 'length', 'must be positive');
+    }
     return SqlType.identity('varchar($length)', _idString, _decodeString);
   }
 
   /// `numeric(precision, scale)`.
   static SqlType<Decimal> numeric(int precision, int scale) {
-    if (precision <= 0) throw ArgumentError.value(precision, 'precision', 'must be positive');
+    if (precision <= 0) {
+      throw ArgumentError.value(precision, 'precision', 'must be positive');
+    }
     if (scale < 0 || scale > precision) {
       throw ArgumentError.value(scale, 'scale', 'must be within precision');
     }
@@ -180,8 +240,10 @@ List<int> _decodeIntList(Object? value) {
   return [for (final item in value) (item as num).toInt()];
 }
 
-Range<int> _decodeRangeInt(Object? value) =>
-    value is Range<int> ? value : throw FormatException('Cannot decode $value as int4range');
+Range<int> _decodeRangeInt(Object? value) => value is Range<int>
+    ? value
+    : throw FormatException('Cannot decode $value as int4range');
 
-Range<DateTime> _decodeRangeDateTime(Object? value) =>
-    value is Range<DateTime> ? value : throw FormatException('Cannot decode $value as tstzrange');
+Range<DateTime> _decodeRangeDateTime(Object? value) => value is Range<DateTime>
+    ? value
+    : throw FormatException('Cannot decode $value as tstzrange');

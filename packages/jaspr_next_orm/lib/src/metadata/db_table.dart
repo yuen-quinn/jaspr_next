@@ -17,7 +17,8 @@ abstract interface class PatchDto<T> {
 }
 
 /// Base class for generated table gateways.
-abstract class DbTable<T, C extends DbTable<T, C, Cols>, Cols> implements TableMetadata {
+abstract class DbTable<T, C extends DbTable<T, C, Cols>, Cols>
+    implements TableMetadata {
   DbTable({
     required this.name,
     this.schema = 'public',
@@ -97,7 +98,9 @@ abstract class DbTable<T, C extends DbTable<T, C, Cols>, Cols> implements TableM
   Query<R, C, Cols> select<R>(Expr<R> Function(Cols cols) build) =>
       _projected([build(cols)], (v) => v[0] as R);
 
-  Query<(A, B), C, Cols> select2<A, B>((Expr<A>, Expr<B>) Function(Cols cols) build) {
+  Query<(A, B), C, Cols> select2<A, B>(
+    (Expr<A>, Expr<B>) Function(Cols cols) build,
+  ) {
     final (a, b) = build(cols);
     return _projected([a, b], (v) => (v[0] as A, v[1] as B));
   }
@@ -113,11 +116,17 @@ abstract class DbTable<T, C extends DbTable<T, C, Cols>, Cols> implements TableM
     (Expr<A>, Expr<B>, Expr<D>, Expr<E>) Function(Cols cols) build,
   ) {
     final (a, b, d, e) = build(cols);
-    return _projected([a, b, d, e], (v) => (v[0] as A, v[1] as B, v[2] as D, v[3] as E));
+    return _projected([
+      a,
+      b,
+      d,
+      e,
+    ], (v) => (v[0] as A, v[1] as B, v[2] as D, v[3] as E));
   }
 
   /// Starts a typed join.
-  Query2<T, T, C, Cols, B, CB, ColsB> join<B, CB extends DbTable<B, CB, ColsB>, ColsB>(
+  Query2<T, T, C, Cols, B, CB, ColsB>
+  join<B, CB extends DbTable<B, CB, ColsB>, ColsB>(
     DbTable<B, CB, ColsB> right, {
     required Expr<bool> Function(Cols left, ColsB right) on,
     JoinType type = JoinType.inner,
@@ -130,24 +139,33 @@ abstract class DbTable<T, C extends DbTable<T, C, Cols>, Cols> implements TableM
     on: on,
   );
 
-  Query2<T, T, C, Cols, B, CB, ColsB> leftJoin<B, CB extends DbTable<B, CB, ColsB>, ColsB>(
+  Query2<T, T, C, Cols, B, CB, ColsB>
+  leftJoin<B, CB extends DbTable<B, CB, ColsB>, ColsB>(
     DbTable<B, CB, ColsB> right, {
     required Expr<bool> Function(Cols left, ColsB right) on,
   }) => join<B, CB, ColsB>(right, on: on, type: JoinType.left);
 
-  Query2<T, T, C, Cols, B, CB, ColsB> rightJoin<B, CB extends DbTable<B, CB, ColsB>, ColsB>(
+  Query2<T, T, C, Cols, B, CB, ColsB>
+  rightJoin<B, CB extends DbTable<B, CB, ColsB>, ColsB>(
     DbTable<B, CB, ColsB> right, {
     required Expr<bool> Function(Cols left, ColsB right) on,
   }) => join<B, CB, ColsB>(right, on: on, type: JoinType.right);
 
-  Query2<T, T, C, Cols, B, CB, ColsB> fullJoin<B, CB extends DbTable<B, CB, ColsB>, ColsB>(
+  Query2<T, T, C, Cols, B, CB, ColsB>
+  fullJoin<B, CB extends DbTable<B, CB, ColsB>, ColsB>(
     DbTable<B, CB, ColsB> right, {
     required Expr<bool> Function(Cols left, ColsB right) on,
   }) => join<B, CB, ColsB>(right, on: on, type: JoinType.full);
 
-  Query2<T, T, C, Cols, B, CB, ColsB>
-  crossJoin<B, CB extends DbTable<B, CB, ColsB>, ColsB>(DbTable<B, CB, ColsB> right) =>
-      join<B, CB, ColsB>(right, on: (_, _) => const TruthExpr(), type: JoinType.cross);
+  Query2<T, T, C, Cols, B, CB, ColsB> crossJoin<
+    B,
+    CB extends DbTable<B, CB, ColsB>,
+    ColsB
+  >(DbTable<B, CB, ColsB> right) => join<B, CB, ColsB>(
+    right,
+    on: (_, _) => const TruthExpr(),
+    type: JoinType.cross,
+  );
 
   Future<T> insert(InsertDto<T> values, {OrmSession? session}) =>
       (session ?? OrmSession.current).insert(this, values);
@@ -156,7 +174,11 @@ abstract class DbTable<T, C extends DbTable<T, C, Cols>, Cols> implements TableM
     List<InsertDto<T>> values, {
     int batchSize = 500,
     OrmSession? session,
-  }) => (session ?? OrmSession.current).insertAll(this, values, batchSize: batchSize);
+  }) => (session ?? OrmSession.current).insertAll(
+    this,
+    values,
+    batchSize: batchSize,
+  );
 
   Future<List<T>> upsert(
     List<InsertDto<T>> values, {

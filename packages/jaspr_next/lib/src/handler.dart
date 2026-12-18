@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:jaspr/dom.dart' show RawText;
 import 'package:jaspr/jaspr.dart' show Component;
+import 'package:jaspr/server.dart' show Document;
 import 'package:jaspr_next_middleware/jaspr_next_middleware.dart';
-import 'package:path/path.dart' as pkgPath;
+import 'package:path/path.dart' as pkg_path;
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_static/shelf_static.dart';
@@ -19,11 +21,15 @@ import 'context.dart';
 import 'exceptions.dart';
 import 'i18n.dart';
 import 'manifest.dart';
+import 'metadata.dart';
 import 'pattern.dart';
 import 'prerender.dart';
 import 'provider_bridge.dart';
 import 'renderer.dart';
 import 'response_plan.dart';
+import 'router_api.dart';
+import 'segment_config.dart';
+import 'suspense.dart';
 
 export 'response_plan.dart';
 
@@ -58,11 +64,16 @@ Future<HttpServer> runJasprNext({
   int? port,
   String? webDir,
 }) async {
-  final resolvedPort = port ?? int.tryParse(Platform.environment['PORT'] ?? '') ?? config.port;
+  final resolvedPort =
+      port ?? int.tryParse(Platform.environment['PORT'] ?? '') ?? config.port;
   final resolvedWebDir =
       webDir ?? Platform.environment['JASPR_NEXT_WEB_DIR'] ?? config.webDir;
   final server = await shelf_io.serve(
-    createJasprNextHandler(config: config, manifest: manifest, webDir: resolvedWebDir),
+    createJasprNextHandler(
+      config: config,
+      manifest: manifest,
+      webDir: resolvedWebDir,
+    ),
     InternetAddress.anyIPv4,
     resolvedPort,
   );
@@ -80,12 +91,25 @@ class _RouteEntry {
 
   _RouteEntry(this.path, this.index, {this.page, this.api})
     : pattern = PathPattern(path);
+
+  bool get intercepting => page?.intercepting ?? false;
 }
 
 class _CompiledRule<T> {
   final T rule;
   final PathPattern pattern;
   _CompiledRule(this.rule, String source) : pattern = PathPattern(source);
+}
+
+class _PagesEntry {
+  final String path;
+  final PathPattern pattern;
+  final int index;
+  final PagesRouteDef? page;
+  final ApiRouteDef? api;
+
+  _PagesEntry(this.path, this.index, {this.page, this.api})
+    : pattern = PathPattern(path);
 }
 
 class _JasprNextServer {
@@ -103,6 +127,12 @@ class _JasprNextServer {
   final List<_CompiledRule<HeaderRule>> _headers;
   final MiddlewareMatcherSet? _middlewareMatchers;
   final I18nRuntime? _i18n;
+  final Map<String, MetadataRouteDef> _metadataRoutes;
+  final bool _devMode;
+  final String _devVersion = DateTime.now().microsecondsSinceEpoch.toString();
+  final List<_PagesEntry> _pagesEntries;
+  final List<_PagesEntry> _pagesDynamicEntries = [];
+  final Map<String, _PagesEntry> _pagesStaticRoutes = {};
 
   PrerenderStore? _prerenderStore;
   final Set<String> _regenerating = {};
@@ -117,18 +147,27 @@ class _JasprNextServer {
     Handler? staticHandler,
     JasprRenderer? renderer,
     bool enablePrerender = true,
-  }) : _renderer = renderer ?? JasprRenderer(),
+  }) : _renderer = renderer ?? JasprRenderer(options: config.serverOptions),
        _webDir = webDir ?? config.webDir,
-       _staticHandler = staticHandler ?? _createStaticHandler(webDir ?? config.webDir),
+       _staticHandler =
+           staticHandler ?? _createStaticHandler(webDir ?? config.webDir),
        _entries = _compileEntries(manifest),
        _actions = _compileActions(manifest.actions),
-       _redirects = [for (final r in config.redirects) _CompiledRule(r, r.from)],
+       _redirects = [
+         for (final r in config.redirects) _CompiledRule(r, r.from),
+       ],
        _rewrites = [for (final r in config.rewrites) _CompiledRule(r, r.from)],
        _headers = [for (final r in config.headers) _CompiledRule(r, r.source)],
        _i18n = config.i18n == null ? null : I18nRuntime(config.i18n!),
        _middlewareMatchers = manifest.middleware == null
            ? null
-           : MiddlewareMatcherSet.fromModule(manifest.middleware!) {
+           : MiddlewareMatcherSet.fromModule(manifest.middleware!),
+       _metadataRoutes = {
+         for (final route in manifest.metadataRoutes) route.path: route,
+       },
+       _devMode =
+           config.devReload || Platform.environment['JASPR_NEXT_DEV'] == '1',
+       _pagesEntries = _compilePagesEntries(manifest) {
     for (final entry in _entries) {
       if (entry.pattern.isStatic) {
         _staticRoutes.putIfAbsent(
@@ -141,11 +180,34 @@ class _JasprNextServer {
       final page = entry.page;
       if (page == null) continue;
       String? loadingKey;
+      final loadings = page.loadings.isNotEmpty
+          ? page.loadings
+          : [if (page.loading != null) page.loading!];
+      final loadingKeys = page.loadingKeys.length == loadings.length
+          ? page.loadingKeys
+          : [
+              for (var i = 0; i < loadings.length; i++)
+                'loading:${page.path}:$i',
+            ];
+      for (var i = 0; i < loadings.length; i++) {
+        _loadingModules[loadingKeys[i]] = loadings[i];
+      }
       if (page.loading != null) {
-        loadingKey = page.loadingKey.isEmpty ? 'loading:${page.path}' : page.loadingKey;
-        _loadingModules[loadingKey] = page.loading!;
+        loadingKey = page.loadingKey.isEmpty
+            ? 'loading:${page.path}'
+            : page.loadingKey;
+        _loadingModules.putIfAbsent(loadingKey, () => page.loading!);
+      } else if (loadingKeys.isNotEmpty) {
+        loadingKey = loadingKeys.last;
       }
       _navRoutes.add((pattern: entry.path, loading: loadingKey));
+    }
+    for (final entry in _pagesEntries) {
+      if (entry.pattern.isStatic) {
+        _pagesStaticRoutes.putIfAbsent(entry.path, () => entry);
+      } else {
+        _pagesDynamicEntries.add(entry);
+      }
     }
     if (enablePrerender) {
       _prerenderStore = PrerenderStore.open(
@@ -154,25 +216,55 @@ class _JasprNextServer {
     }
   }
 
-  static Handler? _createStaticHandler(String webDir) => Directory(webDir).existsSync()
+  static Handler? _createStaticHandler(String webDir) =>
+      Directory(webDir).existsSync()
       ? createStaticHandler(webDir, defaultDocument: 'index.html')
       : null;
 
   static List<_RouteEntry> _compileEntries(RouteManifest manifest) {
-    final entries = [
-      for (var i = 0; i < manifest.pages.length; i++)
-        _RouteEntry(manifest.pages[i].path, i, page: manifest.pages[i]),
-      for (var i = 0; i < manifest.apis.length; i++)
-        _RouteEntry(manifest.apis[i].path, manifest.pages.length + i, api: manifest.apis[i]),
-    ]..sort((a, b) {
-        final cmp = PathPattern.compareSpecificity(a.pattern, b.pattern);
-        return cmp != 0 ? cmp : a.index.compareTo(b.index);
-      });
+    final entries =
+        [
+          for (var i = 0; i < manifest.pages.length; i++)
+            _RouteEntry(manifest.pages[i].path, i, page: manifest.pages[i]),
+          for (var i = 0; i < manifest.apis.length; i++)
+            _RouteEntry(
+              manifest.apis[i].path,
+              manifest.pages.length + i,
+              api: manifest.apis[i],
+            ),
+        ]..sort((a, b) {
+          final cmp = PathPattern.compareSpecificity(a.pattern, b.pattern);
+          if (cmp != 0) return cmp;
+          if (a.intercepting != b.intercepting) return a.intercepting ? 1 : -1;
+          return a.index.compareTo(b.index);
+        });
     return entries;
   }
 
   HttpException? _mapError(Object error) =>
       error is HttpException ? error : config.errorMapper?.call(error);
+
+  static List<_PagesEntry> _compilePagesEntries(RouteManifest manifest) {
+    final entries =
+        [
+          for (var i = 0; i < manifest.pagesRoutes.length; i++)
+            _PagesEntry(
+              manifest.pagesRoutes[i].path,
+              i,
+              page: manifest.pagesRoutes[i],
+            ),
+          for (var i = 0; i < manifest.pagesApis.length; i++)
+            _PagesEntry(
+              manifest.pagesApis[i].path,
+              manifest.pagesRoutes.length + i,
+              api: manifest.pagesApis[i],
+            ),
+        ]..sort((a, b) {
+          final cmp = PathPattern.compareSpecificity(a.pattern, b.pattern);
+          return cmp != 0 ? cmp : a.index.compareTo(b.index);
+        });
+    return entries;
+  }
 
   static Map<String, ServerAction> _compileActions(List<ServerAction> actions) {
     final result = <String, ServerAction>{};
@@ -189,21 +281,31 @@ class _JasprNextServer {
     try {
       final method = request.method.toUpperCase();
       final segments = _segmentsOf(request.url);
-      final configSegments = _i18n?.splitLocaleSegments(segments).segments ?? segments;
+      final configSegments =
+          _i18n?.splitLocaleSegments(segments).segments ?? segments;
       final configHeaders = _matchConfigHeaders(configSegments);
-      final response = _materialize(await _buildPlan(request, method, segments), configHeaders);
+      final plan = await _buildPlan(request, method, segments);
+      final response = _materialize(plan, configHeaders);
+      final ctx = plan.ctx;
+      if (ctx != null && ctx.hasAfterCallbacks) {
+        unawaited(ctx.runAfterCallbacks());
+      }
       if (method != 'HEAD') return response;
       final length = response.headers['content-length'];
       return response.change(
         body: const <int>[],
-        headers: {if (length != null) 'content-length': length},
+        headers: {'content-length': ?length},
       );
     } catch (error, stack) {
       final mapped = _mapError(error);
       if (mapped != null) {
         return Response(
           mapped.status,
-          body: _plainHtml(mapped.status, _statusTitle(mapped.status), mapped.message),
+          body: _plainHtml(
+            mapped.status,
+            _statusTitle(mapped.status),
+            mapped.message,
+          ),
           headers: {'content-type': 'text/html; charset=utf-8'},
         );
       }
@@ -219,21 +321,34 @@ class _JasprNextServer {
 
   static List<String> _segmentsOf(Uri uri) {
     final raw = uri.pathSegments;
-    return raw.any((s) => s.isEmpty) ? [for (final s in raw) if (s.isNotEmpty) s] : raw;
+    return raw.any((s) => s.isEmpty)
+        ? [
+            for (final s in raw)
+              if (s.isNotEmpty) s,
+          ]
+        : raw;
   }
 
-  static bool _isGetOrHead(String method) => method == 'GET' || method == 'HEAD';
+  static bool _isGetOrHead(String method) =>
+      method == 'GET' || method == 'HEAD';
 
   // Planning pipeline: normalize -> locale -> rules -> middleware -> prerender
   // -> static -> /_nj -> dispatch.
-  Future<ResponsePlan> _buildPlan(Request request, String method, List<String> segments) async {
+  Future<ResponsePlan> _buildPlan(
+    Request request,
+    String method,
+    List<String> segments,
+  ) async {
     final originalSegments = segments;
     final originalPath = PathPattern.joinPath(originalSegments);
+    final nav = _parseNav(request, method);
     var path = originalPath;
     final rawPath = request.url.path;
     final trailing = rawPath.length > 1 && rawPath.endsWith('/');
     if (path != '/') {
-      if (!config.trailingSlash && trailing) return RedirectPlan(308, _withQuery(request, path), null);
+      if (!config.trailingSlash && trailing) {
+        return RedirectPlan(308, _withQuery(request, path), null);
+      }
       if (config.trailingSlash && !trailing && !_looksLikeFile(path)) {
         return RedirectPlan(308, _withQuery(request, '$path/'), null);
       }
@@ -268,7 +383,7 @@ class _JasprNextServer {
             acceptLanguage: request.headers['accept-language'],
           );
     }
-    path = PathPattern.joinPath(segments);
+    path = i18n == null ? originalPath : PathPattern.joinPath(segments);
 
     for (final entry in _redirects) {
       final params = entry.pattern.match(segments);
@@ -294,12 +409,15 @@ class _JasprNextServer {
       if (!rewritten) break;
     }
 
+    final requestedUri = request.requestedUri;
     final ctx = ApiRequest(
       request,
       path: path,
       services: config.services,
       debug: config.debug,
-      url: request.requestedUri.replace(path: path),
+      url: requestedUri.path == path
+          ? requestedUri
+          : requestedUri.replace(path: path),
       i18nRuntime: i18n,
     );
     if (i18n != null && detectedLocale != null) ctx.locale = detectedLocale;
@@ -315,14 +433,46 @@ class _JasprNextServer {
         return RedirectPlan(redirect.status, redirect.location, ctx);
       } catch (error, stack) {
         final mapped = _mapError(error);
-        if (mapped != null) return _plainPlan(mapped.status, mapped.message, ctx);
+        if (mapped != null) {
+          return _plainPlan(mapped.status, mapped.message, ctx);
+        }
         _logError(error, stack);
-        return _plainPlan(500, config.debug ? '$error\n$stack' : 'Internal Server Error', ctx);
+        return _plainPlan(
+          500,
+          config.debug ? '$error\n$stack' : 'Internal Server Error',
+          ctx,
+        );
+      }
+    }
+
+    if (_metadataRoutes[path] case final metadata?) {
+      if (hadLocalePrefix) return _notFoundPlan(null, ctx);
+      if (!_isGetOrHead(method)) {
+        return RawPlan(Response(405, headers: {'allow': 'GET, HEAD'}), ctx);
+      }
+      try {
+        final body = await metadata.build();
+        return RawPlan(
+          Response(
+            200,
+            body: body,
+            headers: {'content-type': metadata.contentType},
+          ),
+          ctx,
+        );
+      } catch (error, stack) {
+        _logError(error, stack);
+        return _plainPlan(
+          500,
+          config.debug ? '$error' : 'Internal Server Error',
+          ctx,
+        );
       }
     }
 
     if (i18n != null && _isGetOrHead(method)) {
-      final isInternal = originalSegments.isNotEmpty && originalSegments.first == '_nj';
+      final isInternal =
+          originalSegments.isNotEmpty && originalSegments.first == '_nj';
       final isApi = _matchesApi(segments);
       final isStatic =
           _staticHandler != null &&
@@ -356,18 +506,50 @@ class _JasprNextServer {
     }
 
     final store = _prerenderStore;
-    if (store != null && _isGetOrHead(method) && request.headers['x-jasprnext-nav'] != '1') {
-      final lookupPath = i18n == null ? path : i18n.localizePath(path, ctx.locale);
+    if (store != null &&
+        _isGetOrHead(method) &&
+        request.headers['x-jasprnext-nav'] != '1') {
+      final lookupPath = i18n == null
+          ? path
+          : i18n.localizePath(path, ctx.locale);
       final entry = store.lookup(lookupPath);
       if (entry != null) {
-        final canonicalEntryPath = i18n == null ? entry.path : i18n.stripLocaleFromPath(entry.path);
+        final canonicalEntryPath = i18n == null
+            ? entry.path
+            : i18n.stripLocaleFromPath(entry.path);
         final stale =
-            (entry.revalidate != null && entry.isStale(DateTime.now().toUtc())) ||
-            isPrerenderInvalidated(entry.path, entry.generatedAt, tags: entry.tags) ||
+            (entry.revalidate != null &&
+                entry.isStale(DateTime.now().toUtc())) ||
+            isPrerenderInvalidated(
+              entry.path,
+              entry.generatedAt,
+              tags: entry.tags,
+            ) ||
             (canonicalEntryPath != entry.path &&
-                isPrerenderInvalidated(canonicalEntryPath, entry.generatedAt, tags: entry.tags));
+                isPrerenderInvalidated(
+                  canonicalEntryPath,
+                  entry.generatedAt,
+                  tags: entry.tags,
+                ));
         try {
           final bytes = await store.readBody(entry);
+          if (entry.partial && config.streaming) {
+            final pageDef = _entries
+                .where(
+                  (route) => route.page != null && route.path == entry.pattern,
+                )
+                .firstOrNull
+                ?.page;
+            if (pageDef != null) {
+              return await _partialPrerenderPlan(
+                entry,
+                pageDef,
+                ctx,
+                bytes,
+                stale,
+              );
+            }
+          }
           if (stale) _regeneratePrerender(entry);
           return RawPlan(
             Response(
@@ -396,7 +578,9 @@ class _JasprNextServer {
 
     if (!hadLocalePrefix && segments.length >= 2 && segments[0] == '_nj') {
       if (segments.length == 2 && segments[1] == 'client.js') {
-        if (!_isGetOrHead(method)) return RawPlan(Response(405, headers: {'allow': 'GET, HEAD'}), ctx);
+        if (!_isGetOrHead(method)) {
+          return RawPlan(Response(405, headers: {'allow': 'GET, HEAD'}), ctx);
+        }
         return RawPlan(
           Response(
             200,
@@ -409,43 +593,133 @@ class _JasprNextServer {
           ctx,
         );
       }
+      if (_devMode &&
+          segments.length == 3 &&
+          segments[1] == 'dev' &&
+          segments[2] == 'version') {
+        if (!_isGetOrHead(method)) {
+          return RawPlan(Response(405, headers: {'allow': 'GET, HEAD'}), ctx);
+        }
+        return RawPlan(
+          Response(
+            200,
+            body: jsonEncode({'version': _devVersion}),
+            headers: {..._jsonHeaders, 'cache-control': 'no-store'},
+          ),
+          ctx,
+        );
+      }
       if (segments.length == 3 && segments[1] == 'locale' && i18n != null) {
-        if (!_isGetOrHead(method)) return RawPlan(Response(405, headers: {'allow': 'GET, HEAD'}), ctx);
+        if (!_isGetOrHead(method)) {
+          return RawPlan(Response(405, headers: {'allow': 'GET, HEAD'}), ctx);
+        }
         return _localeSwitchPlan(segments[2], request, ctx, i18n);
       }
       if (segments.length == 3 && segments[1] == 'action') {
-        if (method != 'POST') return RawPlan(Response(405, headers: {'allow': 'POST'}), ctx);
+        if (method != 'POST') {
+          return RawPlan(Response(405, headers: {'allow': 'POST'}), ctx);
+        }
         return _actionPlan(request, segments[2], ctx);
       }
     }
 
     var matched = _staticRoutes[path];
+    Map<String, String>? appParams;
+    final from = request.headers['x-jasprnext-from'];
+    if (nav != null && from != null && from.isNotEmpty) {
+      final canonicalFrom = i18n == null
+          ? from
+          : i18n.stripLocaleFromPath(from);
+      final normalizedFrom = PathPattern.joinPath(
+        PathPattern.splitPath(canonicalFrom),
+      );
+      for (final entry in _entries) {
+        final page = entry.page;
+        if (page?.interceptSource == null) continue;
+        final params = entry.pattern.match(segments);
+        if (params == null) continue;
+        if (page!.interceptSource == normalizedFrom) {
+          matched = entry;
+          appParams = params;
+          break;
+        }
+      }
+    }
     if (matched == null) {
-      Map<String, String>? found;
       for (final entry in _dynamicEntries) {
-        found = entry.pattern.match(segments);
-        if (found != null) {
+        appParams = entry.pattern.match(segments);
+        if (appParams != null) {
           matched = entry;
           break;
         }
       }
-      if (matched == null) return _notFoundPlan(null, ctx);
-      ctx.params.addAll(found!);
     }
+    if (matched == null) {
+      final pagesMatch = _matchPagesRoute(path, segments);
+      if (pagesMatch == null) return _notFoundPlan(null, ctx);
+      ctx.params.addAll(pagesMatch.params);
+      final pagesApi = pagesMatch.entry.api;
+      if (pagesApi != null) {
+        return _dispatchApi(
+          pagesApi.module,
+          ctx,
+          hadLocalePrefix: hadLocalePrefix,
+        );
+      }
+      return _pagesPagePlan(pagesMatch.entry.page!, ctx);
+    }
+    if (appParams != null) ctx.params.addAll(appParams);
     final api = matched.api;
     if (api != null) {
-      if (hadLocalePrefix) return _notFoundPlan(null, ctx);
-      final handler = matched.methods[method] ?? matched.methods['ANY'];
-      if (handler == null) {
-        final allowed = matched.methods.keys.where((k) => k != 'ANY').toList()..sort();
-        return RawPlan(Response(405, headers: {'allow': allowed.join(', ')}), ctx);
-      }
-      return _apiPlan(handler, ctx);
+      return _dispatchApi(api.module, ctx, hadLocalePrefix: hadLocalePrefix);
     }
     if (method != 'GET' && method != 'HEAD') {
       return RawPlan(Response(405, headers: {'allow': 'GET, HEAD'}), ctx);
     }
-    return _pagePlan(matched.page!, ctx, _parseNav(request, method));
+    return _pagePlan(matched.page!, ctx, nav);
+  }
+
+  List<String> _allowedApiMethods(Map<String, ApiFn> methods) {
+    final allowed = methods.keys.where((k) => k != 'ANY').toSet();
+    if (allowed.contains('GET')) allowed.add('HEAD');
+    if (allowed.isNotEmpty) allowed.add('OPTIONS');
+    return allowed.toList()..sort();
+  }
+
+  Future<ResponsePlan> _dispatchApi(
+    ApiRouteModule module,
+    ApiRequest ctx, {
+    required bool hadLocalePrefix,
+  }) async {
+    if (hadLocalePrefix) return _notFoundPlan(null, ctx);
+    final method = ctx.method;
+    final methods = module.methods;
+    var handler = methods[method] ?? methods['ANY'];
+    if (handler == null && method == 'HEAD') {
+      handler = methods['GET'];
+    }
+    if (handler != null) return _apiPlan(handler, ctx);
+    final allowed = _allowedApiMethods(methods);
+    if (method == 'OPTIONS' && allowed.isNotEmpty) {
+      return RawPlan(
+        Response(204, headers: {'allow': allowed.join(', ')}),
+        ctx,
+      );
+    }
+    return RawPlan(Response(405, headers: {'allow': allowed.join(', ')}), ctx);
+  }
+
+  ({_PagesEntry entry, Map<String, String> params})? _matchPagesRoute(
+    String path,
+    List<String> segments,
+  ) {
+    final staticEntry = _pagesStaticRoutes[path];
+    if (staticEntry != null) return (entry: staticEntry, params: const {});
+    for (final entry in _pagesDynamicEntries) {
+      final params = entry.pattern.match(segments);
+      if (params != null) return (entry: entry, params: params);
+    }
+    return null;
   }
 
   bool _matchesApi(List<String> segments) {
@@ -512,7 +786,8 @@ class _JasprNextServer {
   // Cheap pre-check so non-asset requests (API/pages) skip shelf_static's file probing.
   bool _staticCandidateExists(List<String> segments) {
     if (segments.isEmpty || segments.contains('..')) return true;
-    final candidate = pkgPath.joinAll([_webDir, ...segments]);
-    return FileSystemEntity.typeSync(candidate) != FileSystemEntityType.notFound;
+    final candidate = pkg_path.joinAll([_webDir, ...segments]);
+    return FileSystemEntity.typeSync(candidate) !=
+        FileSystemEntityType.notFound;
   }
 }

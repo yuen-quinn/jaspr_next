@@ -128,18 +128,21 @@ void main() {
     });
   });
 
-  test('read-only transaction rejects writes before touching the database', () async {
-    await orm.run((db) async {
-      await expectLater(
-        db.transaction(
-          (tx) => insertUser('readonly@example.com', session: tx),
-          readOnly: true,
-        ),
-        throwsA(isA<OrmReadOnlyError>()),
-      );
-      expect(await Users.count(), 0);
-    });
-  });
+  test(
+    'read-only transaction rejects writes before touching the database',
+    () async {
+      await orm.run((db) async {
+        await expectLater(
+          db.transaction(
+            (tx) => insertUser('readonly@example.com', session: tx),
+            readOnly: true,
+          ),
+          throwsA(isA<OrmReadOnlyError>()),
+        );
+        expect(await Users.count(), 0);
+      });
+    },
+  );
 
   test('hardDeleteRows removes a previously soft-deleted row', () async {
     await orm.run((db) async {
@@ -150,9 +153,9 @@ void main() {
         await Users.where((u) => u.id.eq(user.id)).withDeleted().firstOrNull(),
         isNotNull,
       );
-      final removed = await Users.where((u) => u.id.eq(user.id))
-          .hardDeleteRows()
-          .delete();
+      final removed = await Users.where(
+        (u) => u.id.eq(user.id),
+      ).hardDeleteRows().delete();
       expect(removed, 1);
       expect(
         await Users.where((u) => u.id.eq(user.id)).withDeleted().firstOrNull(),
@@ -185,31 +188,19 @@ void main() {
         await Users.where((u) => u.email.endsWith('example.com')).count(),
         2,
       );
-      expect(
-        await Users.where((u) => u.email.contains('alice@')).count(),
-        1,
-      );
-      expect(
-        await Users.where((u) => u.email.between('a', 'b')).count(),
-        1,
-      );
-      expect(
-        await Users.where((u) => u.email.notBetween('a', 'b')).count(),
-        1,
-      );
-      expect(
-        await Users.where((u) => ~(u.id.eq(user.id))).count(),
-        1,
-      );
+      expect(await Users.where((u) => u.email.contains('alice@')).count(), 1);
+      expect(await Users.where((u) => u.email.between('a', 'b')).count(), 1);
+      expect(await Users.where((u) => u.email.notBetween('a', 'b')).count(), 1);
+      expect(await Users.where((u) => ~(u.id.eq(user.id))).count(), 1);
     });
   });
 
   test('explain returns a query plan', () async {
     await orm.run((db) async {
       await insertUser('plan@example.com');
-      final plan = await Users.where((u) => u.email.eq('plan@example.com')).explain(
-        session: db,
-      );
+      final plan = await Users.where(
+        (u) => u.email.eq('plan@example.com'),
+      ).explain(session: db);
       expect(plan, isNotEmpty);
       expect(plan.toUpperCase(), contains('SCAN'));
     });

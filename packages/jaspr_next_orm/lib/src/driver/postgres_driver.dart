@@ -19,7 +19,11 @@ abstract interface class SqlExecutor {
 }
 
 abstract class _PgExecutor implements SqlExecutor {
-  Future<Result> run(Object sql, List<Object?> parameters, {bool ignoreRows = false});
+  Future<Result> run(
+    Object sql,
+    List<Object?> parameters, {
+    bool ignoreRows = false,
+  });
 
   @override
   Future<List<Map<String, Object?>>> query(
@@ -42,7 +46,11 @@ abstract class _PgExecutor implements SqlExecutor {
     List<Type?>? parameterTypes,
   ]) async {
     try {
-      final result = await run(_withTypes(sql, parameterTypes), parameters, ignoreRows: true);
+      final result = await run(
+        _withTypes(sql, parameterTypes),
+        parameters,
+        ignoreRows: true,
+      );
       return result.affectedRows;
     } catch (error) {
       throw mapPostgresError(error);
@@ -57,11 +65,15 @@ final class PostgresDriver extends _PgExecutor {
   Pool<dynamic>? _pool;
 
   Pool<dynamic> get pool =>
-      _pool ?? (throw StateError('PostgresDriver is not open. Call Orm.open() first.'));
+      _pool ??
+      (throw StateError('PostgresDriver is not open. Call Orm.open() first.'));
 
   @override
-  Future<Result> run(Object sql, List<Object?> parameters, {bool ignoreRows = false}) =>
-      pool.execute(sql, parameters: parameters, ignoreRows: ignoreRows);
+  Future<Result> run(
+    Object sql,
+    List<Object?> parameters, {
+    bool ignoreRows = false,
+  }) => pool.execute(sql, parameters: parameters, ignoreRows: ignoreRows);
 
   Future<void> open() async {
     if (_pool != null) return;
@@ -83,15 +95,16 @@ final class PostgresDriver extends _PgExecutor {
   }
 
   /// Borrows a single pooled connection for [action] (e.g. advisory locks).
-  Future<T> withConnection<T>(Future<T> Function(PostgresConnection conn) action) =>
-      pool.withConnection((connection) async {
-        try {
-          return await action(PostgresConnection(connection));
-        } catch (error) {
-          if (error is PgException) throw mapPostgresError(error);
-          rethrow;
-        }
-      });
+  Future<T> withConnection<T>(
+    Future<T> Function(PostgresConnection conn) action,
+  ) => pool.withConnection((connection) async {
+    try {
+      return await action(PostgresConnection(connection));
+    } catch (error) {
+      if (error is PgException) throw mapPostgresError(error);
+      rethrow;
+    }
+  });
 
   Future<T> transaction<T>(
     Future<T> Function(SqlExecutor tx) action, {
@@ -128,12 +141,17 @@ final class PostgresConnection extends _PgExecutor {
   final Connection connection;
 
   @override
-  Future<Result> run(Object sql, List<Object?> parameters, {bool ignoreRows = false}) =>
-      connection.execute(sql, parameters: parameters, ignoreRows: ignoreRows);
+  Future<Result> run(
+    Object sql,
+    List<Object?> parameters, {
+    bool ignoreRows = false,
+  }) => connection.execute(sql, parameters: parameters, ignoreRows: ignoreRows);
 
   Future<T> transaction<T>(Future<T> Function(SqlExecutor tx) action) async {
     try {
-      return await connection.runTx((session) => action(_TransactionExecutor(session)));
+      return await connection.runTx(
+        (session) => action(_TransactionExecutor(session)),
+      );
     } catch (error) {
       if (error is PgException) throw mapPostgresError(error);
       rethrow;
@@ -146,8 +164,11 @@ final class _TransactionExecutor extends _PgExecutor {
   final TxSession session;
 
   @override
-  Future<Result> run(Object sql, List<Object?> parameters, {bool ignoreRows = false}) =>
-      session.execute(sql, parameters: parameters, ignoreRows: ignoreRows);
+  Future<Result> run(
+    Object sql,
+    List<Object?> parameters, {
+    bool ignoreRows = false,
+  }) => session.execute(sql, parameters: parameters, ignoreRows: ignoreRows);
 }
 
 /// Normalizes PostgreSQL errors into stable ORM exceptions.
@@ -180,15 +201,31 @@ OrmException mapPostgresError(Object error) {
         cause: error,
         code: code,
       ),
-      '23502' => OrmNotNullViolation('A required column was null.', cause: error, code: code),
-      '23514' => OrmCheckViolation('A CHECK constraint failed.', cause: error, code: code),
+      '23502' => OrmNotNullViolation(
+        'A required column was null.',
+        cause: error,
+        code: code,
+      ),
+      '23514' => OrmCheckViolation(
+        'A CHECK constraint failed.',
+        cause: error,
+        code: code,
+      ),
       '40001' => OrmSerializationFailure(
         'The transaction could not be serialized; retry it.',
         cause: error,
         code: code,
       ),
-      '40P01' => OrmDeadlock('The transaction deadlocked; retry it.', cause: error, code: code),
-      '57014' => OrmTimeout('The statement timed out.', cause: error, code: code),
+      '40P01' => OrmDeadlock(
+        'The transaction deadlocked; retry it.',
+        cause: error,
+        code: code,
+      ),
+      '57014' => OrmTimeout(
+        'The statement timed out.',
+        cause: error,
+        code: code,
+      ),
       _ when code?.startsWith('08') ?? false => OrmConnectionError(
         'The database connection failed.',
         cause: error,
@@ -201,6 +238,11 @@ OrmException mapPostgresError(Object error) {
 }
 
 Object _withTypes(String sql, List<Type?>? parameterTypes) {
-  if (parameterTypes == null || parameterTypes.every((type) => type == null)) return sql;
-  return Sql(sql, types: [for (final type in parameterTypes) type ?? Type.unspecified]);
+  if (parameterTypes == null || parameterTypes.every((type) => type == null)) {
+    return sql;
+  }
+  return Sql(
+    sql,
+    types: [for (final type in parameterTypes) type ?? Type.unspecified],
+  );
 }

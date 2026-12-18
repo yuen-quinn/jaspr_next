@@ -19,7 +19,13 @@ import 'src/runtime/orm.dart';
 import 'src/runtime/session.dart';
 
 export 'package:jaspr_next/server.dart'
-    show cached, clearCache, configureCacheStore, resetCacheStore, revalidatePath, revalidateTag;
+    show
+        cached,
+        clearCache,
+        configureCacheStore,
+        resetCacheStore,
+        revalidatePath,
+        revalidateTag;
 
 export 'src/runtime/config.dart';
 export 'src/runtime/errors.dart';
@@ -47,8 +53,14 @@ HttpException? mapOrmErrorToHttp(Object error) {
       409,
       'The record was modified by another request; retry the operation.',
     ),
-    OrmNotNullViolation() => const HttpException(400, 'A required field is missing.'),
-    OrmCheckViolation() => const HttpException(400, 'A field failed validation.'),
+    OrmNotNullViolation() => const HttpException(
+      400,
+      'A required field is missing.',
+    ),
+    OrmCheckViolation() => const HttpException(
+      400,
+      'A field failed validation.',
+    ),
     OrmSerializationFailure() || OrmDeadlock() => const HttpException(
       503,
       'The transaction conflicted with another request; retry the operation.',
@@ -57,7 +69,10 @@ HttpException? mapOrmErrorToHttp(Object error) {
       503,
       'The database is temporarily unavailable.',
     ),
-    OrmReadOnlyError() => const HttpException(503, 'The database is read-only.'),
+    OrmReadOnlyError() => const HttpException(
+      503,
+      'The database is read-only.',
+    ),
     OrmNotInitializedError() => const HttpException(
       500,
       'The database session is not available.',
@@ -81,8 +96,10 @@ extension OrmJasprNext on Orm {
     headers: config.headers,
     services: (ctx) => {...services(ctx), ...?config.services?.call(ctx)},
     riverpodOverrides: config.riverpodOverrides,
-    errorMapper: (error) => config.errorMapper?.call(error) ?? mapOrmErrorToHttp(error),
+    errorMapper: (error) =>
+        config.errorMapper?.call(error) ?? mapOrmErrorToHttp(error),
     i18n: config.i18n,
+    serverOptions: config.serverOptions,
   );
 
   /// Wraps a shelf handler so every request runs inside an [OrmSession] Zone.

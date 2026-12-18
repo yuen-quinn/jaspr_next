@@ -14,8 +14,17 @@ Future<void> startJasprNext({
 }) async {
   final prerenderOut = Platform.environment['JASPR_NEXT_PRERENDER_OUT'];
   if (prerenderOut != null && prerenderOut.isNotEmpty) {
-    await prerenderApp(config: config, manifest: manifest, outputDir: prerenderOut);
+    await prerenderApp(
+      config: config,
+      manifest: manifest,
+      outputDir: prerenderOut,
+    );
     return;
   }
-  await runJasprNext(config: config, manifest: manifest, port: port, webDir: webDir);
+  await runJasprNext(
+    config: config,
+    manifest: manifest,
+    port: port,
+    webDir: webDir,
+  );
 }

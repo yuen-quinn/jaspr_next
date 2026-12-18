@@ -23,6 +23,8 @@ dev_dependencies:
   jaspr_next_orm_codegen:
     path: ../../packages/jaspr_next_orm_codegen
   build_runner: ^2.15.1
+  build_web_compilers: ^4.8.12
+  jaspr_builder: ^0.24.0-beta.3
   lints: ^6.0.0
   test: ^1.25.0
 

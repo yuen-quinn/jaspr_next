@@ -56,5 +56,6 @@ final class OrmNotInitializedError extends OrmException {
 
 /// Thrown when a write is attempted in read-only mode.
 final class OrmReadOnlyError extends OrmException {
-  const OrmReadOnlyError() : super('This OrmSession is read-only; writes are not allowed.');
+  const OrmReadOnlyError()
+    : super('This OrmSession is read-only; writes are not allowed.');
 }

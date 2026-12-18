@@ -4,9 +4,9 @@ import 'package:jaspr_next/server.dart';
 
 import '../lib/app/page.dart' as _r0;
 import '../lib/app/layout.dart' as _r1;
-import '../lib/app/error.dart' as _r2;
-import '../lib/app/not_found.dart' as _r3;
-import '../lib/app/loading.dart' as _r4;
+import '../lib/app/loading.dart' as _r2;
+import '../lib/app/error.dart' as _r3;
+import '../lib/app/not_found.dart' as _r4;
 import '../lib/app/(marketing)/about/page.dart' as _r5;
 import '../lib/app/blog/page.dart' as _r6;
 import '../lib/app/blog/layout.dart' as _r7;
@@ -28,10 +28,14 @@ RouteManifest buildManifest() {
         page: _r0.page,
         layouts: [_r1.layout],
         layoutKeys: ['layout:'],
+        templates: [],
+        templateKeys: [],
+        loadings: [_r2.loading],
+        loadingKeys: ['loading:'],
         pageKey: 'page:',
-        errors: [_r2.error],
-        notFounds: [_r3.notFound],
-        loading: _r4.loading,
+        errors: [_r3.error],
+        notFounds: [_r4.notFound],
+        loading: _r2.loading,
         loadingKey: 'loading:',
       ),
       PageRouteDef(
@@ -39,10 +43,14 @@ RouteManifest buildManifest() {
         page: _r5.page,
         layouts: [_r1.layout],
         layoutKeys: ['layout:'],
+        templates: [],
+        templateKeys: [],
+        loadings: [_r2.loading],
+        loadingKeys: ['loading:'],
         pageKey: 'page:(marketing)/about',
-        errors: [_r2.error],
-        notFounds: [_r3.notFound],
-        loading: _r4.loading,
+        errors: [_r3.error],
+        notFounds: [_r4.notFound],
+        loading: _r2.loading,
         loadingKey: 'loading:',
       ),
       PageRouteDef(
@@ -50,9 +58,13 @@ RouteManifest buildManifest() {
         page: _r6.page,
         layouts: [_r1.layout, _r7.layout],
         layoutKeys: ['layout:', 'layout:blog'],
+        templates: [],
+        templateKeys: [],
+        loadings: [_r2.loading, _r8.loading],
+        loadingKeys: ['loading:', 'loading:blog'],
         pageKey: 'page:blog',
-        errors: [_r2.error],
-        notFounds: [_r3.notFound],
+        errors: [_r3.error],
+        notFounds: [_r4.notFound],
         loading: _r8.loading,
         loadingKey: 'loading:blog',
       ),
@@ -61,9 +73,13 @@ RouteManifest buildManifest() {
         page: _r9.page,
         layouts: [_r1.layout, _r7.layout],
         layoutKeys: ['layout:', 'layout:blog'],
+        templates: [],
+        templateKeys: [],
+        loadings: [_r2.loading, _r8.loading],
+        loadingKeys: ['loading:', 'loading:blog'],
         pageKey: 'page:blog/[slug]',
-        errors: [_r2.error],
-        notFounds: [_r10.notFound, _r3.notFound],
+        errors: [_r3.error],
+        notFounds: [_r10.notFound, _r4.notFound],
         loading: _r8.loading,
         loadingKey: 'loading:blog',
       ),
@@ -72,10 +88,14 @@ RouteManifest buildManifest() {
         page: _r11.page,
         layouts: [_r1.layout],
         layoutKeys: ['layout:'],
+        templates: [],
+        templateKeys: [],
+        loadings: [_r2.loading],
+        loadingKeys: ['loading:'],
         pageKey: 'page:boom',
-        errors: [_r2.error],
-        notFounds: [_r3.notFound],
-        loading: _r4.loading,
+        errors: [_r3.error],
+        notFounds: [_r4.notFound],
+        loading: _r2.loading,
         loadingKey: 'loading:',
       ),
       PageRouteDef(
@@ -83,10 +103,14 @@ RouteManifest buildManifest() {
         page: _r12.page,
         layouts: [_r1.layout],
         layoutKeys: ['layout:'],
+        templates: [],
+        templateKeys: [],
+        loadings: [_r2.loading],
+        loadingKeys: ['loading:'],
         pageKey: 'page:todos',
-        errors: [_r2.error],
-        notFounds: [_r3.notFound],
-        loading: _r4.loading,
+        errors: [_r3.error],
+        notFounds: [_r4.notFound],
+        loading: _r2.loading,
         loadingKey: 'loading:',
       ),
     ],
@@ -98,7 +122,9 @@ RouteManifest buildManifest() {
     middleware: _r15.middleware,
     rootLayouts: [_r1.layout],
     rootLayoutKeys: ['layout:'],
-    globalError: _r2.error,
-    globalNotFound: _r3.notFound,
+    rootTemplates: [],
+    rootTemplateKeys: [],
+    globalError: _r3.error,
+    globalNotFound: _r4.notFound,
   );
 }

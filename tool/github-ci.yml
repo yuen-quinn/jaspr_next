@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: nj_orm_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nj_orm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nj_orm_test?sslmode=disable
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/nj_orm_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed packages examples
+      - name: Analyze and test packages
+        run: |
+          for pkg in packages/jaspr_next_middleware packages/jaspr_next_env packages/jaspr_next packages/jaspr_next_cli packages/jaspr_next_orm examples/blog; do
+            echo "==> $pkg"
+            (cd "$pkg" && dart pub get && dart analyze && dart test)
+          done

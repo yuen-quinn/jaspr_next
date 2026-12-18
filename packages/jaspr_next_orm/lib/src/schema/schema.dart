@@ -65,13 +65,18 @@ final class TableSchema {
       for (final raw in (json['columns'] as List? ?? const []))
         ColumnSchema.fromJson(Map<String, Object?>.from(raw as Map)),
     ],
-    primaryKey: [for (final raw in (json['primary_key'] as List? ?? const [])) raw as String],
+    primaryKey: [
+      for (final raw in (json['primary_key'] as List? ?? const []))
+        raw as String,
+    ],
   );
 
   factory TableSchema.fromMetadata(TableMetadata table) => TableSchema(
     name: table.name,
     schema: table.schema ?? 'public',
-    columns: [for (final column in table.columns) ColumnSchema.fromMetadata(column)],
+    columns: [
+      for (final column in table.columns) ColumnSchema.fromMetadata(column),
+    ],
     primaryKey: [for (final column in table.primaryKey) column.name],
   );
 
@@ -79,7 +84,8 @@ final class TableSchema {
   final List<ColumnSchema> columns;
   final List<String> primaryKey;
 
-  String get qualifiedName => schema.isEmpty || schema == 'public' ? name : '$schema.$name';
+  String get qualifiedName =>
+      schema.isEmpty || schema == 'public' ? name : '$schema.$name';
 
   Map<String, Object?> toJson() => {
     'name': name,
@@ -95,20 +101,26 @@ final class SchemaSnapshot {
   factory SchemaSnapshot.fromJson(Map<String, Object?> json) => SchemaSnapshot(
     tables: {
       for (final entry in (json['tables'] as Map? ?? const {}).entries)
-        entry.key as String: TableSchema.fromJson(Map<String, Object?>.from(entry.value as Map)),
+        entry.key as String: TableSchema.fromJson(
+          Map<String, Object?>.from(entry.value as Map),
+        ),
     },
   );
 
-  factory SchemaSnapshot.fromTables(Iterable<TableMetadata> tables) => SchemaSnapshot(
-    tables: {
-      for (final table in tables)
-        '${table.schema ?? 'public'}.${table.name}': TableSchema.fromMetadata(table),
-    },
-  );
+  factory SchemaSnapshot.fromTables(Iterable<TableMetadata> tables) =>
+      SchemaSnapshot(
+        tables: {
+          for (final table in tables)
+            '${table.schema ?? 'public'}.${table.name}':
+                TableSchema.fromMetadata(table),
+        },
+      );
 
   final Map<String, TableSchema> tables;
 
   Map<String, Object?> toJson() => {
-    'tables': {for (final entry in tables.entries) entry.key: entry.value.toJson()},
+    'tables': {
+      for (final entry in tables.entries) entry.key: entry.value.toJson(),
+    },
   };
 }

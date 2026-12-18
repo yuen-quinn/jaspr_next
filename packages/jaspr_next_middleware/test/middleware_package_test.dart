@@ -5,7 +5,9 @@ import 'package:test/test.dart';
 void main() {
   group('NextURL', () {
     test('parses and mutates pathname, query and hash', () {
-      final url = NextURL.parse('http://localhost:8080/blog/hello?tag=a&tag=b#top');
+      final url = NextURL.parse(
+        'http://localhost:8080/blog/hello?tag=a&tag=b#top',
+      );
       expect(url.pathname, '/blog/hello');
       expect(url.hostname, 'localhost');
       expect(url.host, 'localhost:8080');
@@ -18,7 +20,10 @@ void main() {
       url.pathname = '/login';
       url.searchParams.set('next', '/blog');
       url.hash = 'section';
-      expect(url.href, 'http://localhost:8080/login?tag=a&tag=b&next=%2Fblog#section');
+      expect(
+        url.href,
+        'http://localhost:8080/login?tag=a&tag=b&next=%2Fblog#section',
+      );
 
       final copy = url.clone()..pathname = '/other';
       expect(url.pathname, '/login');
@@ -56,7 +61,13 @@ void main() {
       expect(requestCookies.toHeader(), 'b=two; c=3');
 
       final responseCookies = ResponseCookies();
-      responseCookies.set('session', 'abc', httpOnly: true, sameSite: 'Lax', maxAge: 60);
+      responseCookies.set(
+        'session',
+        'abc',
+        httpOnly: true,
+        sameSite: 'Lax',
+        maxAge: 60,
+      );
       responseCookies.delete('old');
       expect(responseCookies.toSetCookieHeaders(), [
         'session=abc; Path=/; Max-Age=60; HttpOnly; SameSite=Lax',
@@ -105,7 +116,10 @@ void main() {
       expect(set.matches(request), isTrue);
 
       final debug = NextRequest(
-        Request('GET', Uri.parse('http://example.com/api/items?role=admin&debug=1')),
+        Request(
+          'GET',
+          Uri.parse('http://example.com/api/items?role=admin&debug=1'),
+        ),
         path: '/api/items',
       );
       expect(set.matches(debug), isFalse);
@@ -113,25 +127,28 @@ void main() {
   });
 
   group('NextRequest and NextResponse', () {
-    test('NextRequest exposes headers, cookies, nextUrl and response writers', () {
-      final request = NextRequest(
-        Request(
-          'POST',
-          Uri.parse('http://localhost/path?a=1'),
-          headers: {'cookie': 'sid=1', 'x-token': 't'},
-        ),
-        path: '/path',
-      );
-      expect(request.method, 'POST');
-      expect(request.header('X-Token'), 't');
-      expect(request.cookies.get('sid')?.value, '1');
-      expect(request.nextUrl.pathname, '/path');
-      expect(request.queryAll('a'), ['1']);
-      request.setHeader('x-out', '1');
-      request.setCookie('c', 'v', httpOnly: true);
-      expect(request.responseHeaders['x-out'], '1');
-      expect(request.setCookies, ['c=v; Path=/; HttpOnly']);
-    });
+    test(
+      'NextRequest exposes headers, cookies, nextUrl and response writers',
+      () {
+        final request = NextRequest(
+          Request(
+            'POST',
+            Uri.parse('http://localhost/path?a=1'),
+            headers: {'cookie': 'sid=1', 'x-token': 't'},
+          ),
+          path: '/path',
+        );
+        expect(request.method, 'POST');
+        expect(request.header('X-Token'), 't');
+        expect(request.cookies.get('sid')?.value, '1');
+        expect(request.nextUrl.pathname, '/path');
+        expect(request.queryAll('a'), ['1']);
+        request.setHeader('x-out', '1');
+        request.setCookie('c', 'v', httpOnly: true);
+        expect(request.responseHeaders['x-out'], '1');
+        expect(request.setCookies, ['c=v; Path=/; HttpOnly']);
+      },
+    );
 
     test('NextResponse factories and custom responses', () {
       final next = NextResponse.next();

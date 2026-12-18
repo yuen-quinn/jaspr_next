@@ -80,20 +80,39 @@ Future<void> main() async {
 }
 ```
 
-## Tests and benchmark
+## Dev reload and build report
+
+`jaspr_next dev` sets `JASPR_NEXT_DEV=1`; rendered pages include a small
+`#nj-dev` marker and the client runtime polls `/_nj/dev/version` once per
+second. When the dev server restarts, browsers reload automatically. Runtime
+errors are shown in a bottom overlay in dev mode.
+
+`jaspr_next build` prints the route counts (App Router + Pages Router) and the
+size of `web/main.client.dart.js` in addition to compiling the server and
+copying assets. Client source maps are emitted next to the bundle.
+
+## Verification
 
 ```bash
-(cd packages/jaspr_next_middleware && dart test) # 8 tests: NextURL, headers, cookies, matchers, NextResponse
-(cd packages/jaspr_next_env && dart test)  # 20 tests: dotenv parsing, expansion, file precedence, env() helpers
-(cd packages/jaspr_next && dart test)      # 66 tests: unit, middleware, behavior and property tests
-(cd packages/jaspr_next_cli && dart test) # 14 tests: scanner, codegen and create
-(cd examples/blog && dart test)           # 44 end-to-end tests (PostgreSQL required)
-(cd examples/blog && dart run benchmark/benchmark.dart) # in-process API / prerender / SSR benchmark
+# All packages + example tests (PostgreSQL required for examples/blog)
+./tool/verify.sh
+
+# Or individually:
+(cd packages/jaspr_next_middleware && dart test)
+(cd packages/jaspr_next_env && dart test)
+(cd packages/jaspr_next && dart test)       # 110 tests
+(cd packages/jaspr_next_cli && dart test)   # 18 tests
+(cd packages/jaspr_next_orm && dart test)   # 6 tests
+(cd examples/blog && dart test)             # 45 end-to-end tests
 ```
 
-The benchmark measures the shelf handler directly (no socket) with a fresh `Request`
-per iteration and reports throughput plus p50/p95 latency for `GET /api/posts`,
-a prerendered page HIT and a dynamic SSR page.
+`packages/jaspr_next/tool/benchmark.dart` provides an in-process handler benchmark
+(API route, cached page, SSR page).
+
+`docs/conformance.md` maps the Next.js parity matrix to these suites, including
+a manual browser checklist for hydration, soft navigation, actions, streaming
+and dev reload. CI runs `dart analyze` and `dart test` for every package with a
+PostgreSQL service.
 
 ## File conventions
 
@@ -103,6 +122,8 @@ lib/
     layout.dart                # LayoutModule (body only; Document is built by the framework)
     page.dart                  # PageModule: load() fetches data and returns the page component
     error.dart                 # ErrorModule
+    global_error.dart          # GlobalErrorModule (renders without layouts)
+    template.dart              # TemplateModule (wraps the segment)
     not_found.dart             # NotFoundModule
     loading.dart               # LoadingModule (nearest ancestor applies)
     (group)/about/page.dart    # route groups don't affect the URL
@@ -112,6 +133,13 @@ lib/
       page.dart                # load() -> getPosts() -> PostList(posts: posts)
       [slug]/page.dart         # PrerenderConfig + load() -> BlogPostPage(post: post)
       [slug]/not_found.dart
+    docs/[[...slug]]/page.dart # optional catch-all segment
+    @modal/page.dart         # parallel route slot (URL unchanged)
+    @modal/default.dart      # slot fallback when unmatched
+    feed/(..)photo/[id]/page.dart # intercepting route mapped to /photo/[id]
+    sitemap.dart             # SitemapModule -> /sitemap.xml
+    robots.dart              # RobotsModule -> /robots.txt
+    manifest.dart            # WebManifestModule -> /manifest.webmanifest
     todos/
       page.dart                # load() -> getTodos() -> TodosPage(todos: todos)
       actions.dart             # colocated ServerAction variables for this segment
@@ -130,6 +158,18 @@ web/                           # static assets served at /
 
 Route segments own their data loading and UI, as in the Next.js App Router:
 
+- Parallel slots live in `@slot/` directories; layouts read them with
+  `ctx.slot('slotName')`, and `@slot/default.dart` renders when no slot page
+  matches. Intercepting directories `(.)`/`(..)`/`(..)(..)`/`(...)` map to
+  their target URL while keeping their real layout chain; direct requests
+  prefer the non-intercepting route.
+- `loading.dart` is collected along the whole segment chain and all loading
+  templates are embedded for soft navigation. Error pages can include
+  `errorResetButton()` to retry the segment from the client runtime.
+- Metadata route modules: `sitemap.dart` (`SitemapModule`),
+  `robots.dart` (`RobotsModule`) and `manifest.dart` (`WebManifestModule`)
+  are generated into `/sitemap.xml`, `/robots.txt` and
+  `/manifest.webmanifest`.
 - `lib/app/**/page.dart` is the route's server component. `PageModule(load: ...)`
   reads `ctx.params` / `ctx.query`, calls `lib/data/`, sets `ctx.meta`, and
   returns a component built from that data. Small page components stay in the
@@ -195,6 +235,21 @@ final route = ApiRouteModule(
 final loading = LoadingModule(() => div(classes: 'loading', [
   p([Component.text('Loading blog…')]),
 ]));
+```
+
+```dart
+// lib/app/template.dart — wraps the segment (and remounts on navigation in Next.js)
+final template = TemplateModule((ctx, child) => div([
+  Component.text('Template'),
+  child,
+]));
+```
+
+```dart
+// lib/app/global_error.dart — root error boundary rendered without layouts
+final globalError = GlobalErrorModule(
+  (ctx) => div([Component.text('Global error: ${ctx.error}')]),
+);
 ```
 
 ```dart
@@ -353,6 +408,175 @@ requests. Patterns use Next.js path-to-regexp syntax:
 Matchers run on `request.nextUrl.pathname` before the handler is invoked.
 Legacy middleware returning `null` / shelf `Response` / throwing `Redirect`, and
 using `ctx.setHeader` / `ctx.locals`, keeps working.
+
+## Pages Router compatibility
+
+Projects can keep Next.js-style Pages Router files alongside `lib/app`:
+
+```
+pages/
+  _app.dart                 # PagesApp wrapper
+  404.dart                  # PagesPage, variable notFoundPage
+  500.dart                  # PagesPage, variable errorPage
+  index.dart                # PagesPage, variable page
+  about.dart
+  blog/[slug].dart
+  api/hello.dart            # ApiRouteModule, variable route
+```
+
+```dart
+// pages/about.dart
+final page = PagesPage(
+  getServerSideProps: (ctx) async => PagesResult.props({'name': 'About'}),
+  build: (ctx, props) => div([Component.text('${props['name']}')]),
+);
+```
+
+`getServerSideProps`, `getStaticProps`, `getStaticPaths` and
+`getInitialProps` are supported; `getStaticProps` results are cached in-memory
+and `getStaticPaths` paths are prerendered by `jaspr_next build`. App Router
+routes take precedence over Pages Router routes, which act as a fallback.
+`Head` provides `next/head`-style title/meta injection, and `useRouter` /
+`withRouter` are available from `package:jaspr_next/client.dart`. `_document.dart` is supported through `PagesDocument` (lang, head, html/body
+attributes, body wrapper). Pages-specific router events remain partial.
+
+## Metadata, Image, Script and navigation
+
+Pages can declare static or generated metadata:
+
+```dart
+final page = PageModule(
+  metadata: const Metadata(
+    description: 'Blog index',
+    icons: [IconLink('/icon.png')],
+    openGraph: OpenGraphMetadata(title: 'Blog', images: [OpenGraphImage('/og.png')]),
+  ),
+  generateMetadata: (ctx) async => Metadata(title: await postTitle(ctx)),
+  load: ...,
+);
+```
+
+Public APIs in `package:jaspr_next/server.dart`:
+
+- `Image(src, alt: ..., sizes: ..., loader: ...)` — responsive `srcset`/`sizes`,
+  lazy/eager loading; a custom `loader` produces optimized URLs.
+- `Script(src, strategy: ScriptStrategy.lazyOnload)` — script loading strategy.
+- `Dynamic(loader: ..., loading: ..., ssr: false)` — lazy component loader.
+- `Font.google(...)` / `Font.local(...)` — font declarations with `head` components
+  and `className`.
+- `redirect(url)`, `permanentRedirect(url)`, `notFound()` — Next.js-style
+  navigation helpers for pages, layouts, route handlers and actions.
+- `Link`, `usePathname`, `useSearchParams`, `useParams` from
+  `package:jaspr_next/client.dart`.
+
+## Data fetching, cache and server actions
+
+### Ambient request APIs
+
+Inside pages, layouts, route handlers and actions:
+
+```dart
+final session = cookies().get('session')?.value;
+final tenant = headers().get('x-tenant');
+if (draftMode().isEnabled) { /* ... */ }
+after(() async { await audit(session); });
+```
+
+These helpers use the current request zone. `cookies()` / `headers()` /
+`draftMode()` mark the request as dynamic.
+
+### Cached fetch
+
+```dart
+final response = await fetch(
+  'https://api.example.com/posts',
+  options: const FetchOptions(
+    cache: FetchCacheMode.forceCache,
+    revalidate: Duration(minutes: 5),
+    tags: {'posts'},
+  ),
+);
+final posts = response.json();
+```
+
+`auto` caches only when `revalidate` or `tags` is provided; `forceCache`
+caches until invalidated; `noStore` bypasses the cache. Use
+`revalidateTag('posts')` / `revalidatePath('/blog')` from actions or route
+handlers. `unstableCache(compute, keys, tags: ..., revalidate: ...)` wraps
+arbitrary computations.
+
+### Segment config
+
+```dart
+final page = PageModule(
+  dynamic: RouteDynamic.forceDynamic, // skip route cache/static rendering
+  revalidate: const Duration(minutes: 1), // default route cache TTL
+  fetchCache: RouteFetchCache.forceCache, // default for fetch()
+  load: ...,
+);
+```
+
+### Server action limits
+
+```dart
+final config = JasprNextConfig(
+  serverActions: const ServerActionsConfig(
+    bodySizeLimit: 256 * 1024,
+    allowedOrigins: {'https://admin.example.com'},
+  ),
+);
+```
+
+Oversized bodies return `413`, disallowed origins `403`, and unexpected action
+errors include a `digest` in the JSON response.
+
+## Streaming SSR and Suspense
+
+Enable streaming per app:
+
+```dart
+final config = JasprNextConfig(streaming: true, /* ... */);
+```
+
+Wrap asynchronous UI in `Suspense` (server-only):
+
+```dart
+final page = PageModule(
+  load: (ctx) async => div([
+    h1([Component.text('Posts')]),
+    Suspense(
+      fallback: div([Component.text('Loading posts…')]),
+      child: () async => PostList(posts: await getPosts()),
+    ),
+  ]),
+);
+```
+
+With streaming enabled, the server sends the document shell (including the
+fallback) first, then streams each resolved boundary as an HTML chunk with an
+inline swap script, and finally closes `</body></html>`. Boundaries resolve in
+completion order (nested boundaries after their parent) and exceptions keep the
+fallback and are logged. Streaming is skipped for soft-navigation fragments and
+route-cached pages. Client components inside deferred chunks are not hydrated in
+place yet.
+
+### Partial Prerendering
+
+`PrerenderConfig(partial: true)` stores only the streaming shell at build time;
+Suspense holes are rendered and streamed per request:
+
+```dart
+final page = PageModule(
+  prerender: const PrerenderConfig(partial: true),
+  load: (ctx) async => Suspense(
+    fallback: div([Component.text('Loading…')]),
+    child: () async => PostList(posts: await getPosts()),
+  ),
+);
+```
+
+Requires `JasprNextConfig.streaming = true`. The stored shell is served with
+`x-jasprnext-ppr: HIT`.
 
 ## Static generation and ISR
 
@@ -607,10 +831,91 @@ Before a soft navigation fetches the target, the client matches `location.pathna
 - `CacheStore` is an interface; bind another backend with `configureCacheStore`. The default `MemoryCacheStore` is bounded (`MemoryCacheStore(maxEntries: 1000)`, LRU eviction; configure via `configureCacheStore(MemoryCacheStore(maxEntries: ...))`). Errors are never cached.
 - Page routes only accept `GET` and `HEAD`; other methods get `405` with `Allow: GET, HEAD`. `HEAD` responses keep headers (including `Content-Length`) and omit the body.
 
+## Client components and hydration
+
+Interactive UI is written with Jaspr client components annotated with `@client`
+(`package:jaspr/jaspr.dart`) and compiled to JavaScript:
+
+```dart
+// lib/components/counter.dart
+@client
+class Counter extends StatefulComponent {
+  const Counter({super.key, this.initial = 0});
+  final int initial;
+  // ...
+}
+```
+
+The app ships two entrypoints:
+
+- `lib/main.server.dart` exposes the route tree to `jaspr_builder`; the generated
+  `lib/main.server.options.dart` registers every `@client` component and injects
+  the compiled client script into SSR documents.
+- `lib/main.client.dart` initializes `defaultClientOptions` from
+  `lib/main.client.options.dart` and runs `ClientApp()`.
+
+Pass the generated options to the framework in `jaspr_next.config.dart`:
+
+```dart
+import 'package:my_app/main.server.options.dart';
+
+final config = JasprNextConfig(
+  serverOptions: defaultServerOptions,
+  // ...
+);
+```
+
+`jaspr_next codegen` also generates `lib/.jaspr_next/server_sources.g.dart` so
+new routes and components are discovered automatically. `jaspr_next dev` and
+`jaspr_next build` run `build_runner` (`jaspr_builder`) and compile
+`lib/main.client.dart` to `main.client.dart.js` (plus deferred chunks) in `web/`
+or `build/jaspr_next/web/`. The scaffold includes `jaspr_builder` and
+`build_web_compilers` in `dev_dependencies`.
+
+`@client` components are server-rendered first (including props) and hydrated by
+the Jaspr client runtime; static server components can be passed as children
+without shipping them to the client bundle.
+
+### Jaspr client router
+
+When the app has a client entry (`lib/main.client.dart`), start the browser app
+with `runJasprNextClient()` from `package:jaspr_next/client_runtime.dart`:
+
+```dart
+import 'package:jaspr_next/client_runtime.dart';
+import 'main.client.options.dart';
+
+void main() {
+  Jaspr.initializeApp(options: defaultClientOptions);
+  runJasprNextClient();
+}
+```
+
+Components import `package:jaspr_next/client.dart` for the server-safe router
+API (`Link`, hooks, `RouteState`, `RouterScope`). The client runtime provides:
+
+- soft navigation for same-origin links (including browser back/forward),
+  scroll restoration to the top, and title/meta/lang/dir updates;
+- `Link`, `useRouter`, `usePathname`, `useSearchParams`, `useParams` and
+  `useSelectedLayoutSegment(s)`;
+- 30-second client router cache, hover/focus prefetch for `Link`, and loading
+  skeleton replacement using `loading.dart` templates;
+- progressive action forms and `window.jasprNext` (`navigate`, `refresh`,
+  `reset`, `invokeAction`) backed by the Jaspr runtime;
+- `errorResetButton()` for retrying the current segment.
+
+The embedded `/_nj/client.js` runtime remains as a fallback for apps without a
+client entrypoint; when the Jaspr runtime is installed it takes over.
+
 ## Current limitations
 
-- No client-side component hydration; the client runtime is a small vanilla JS script embedded in the package (`client_runtime.dart`) handling soft navigation, loading skeletons and progressive action forms (with native POST + 303 fallback).
+- Soft navigation, progressive action forms and router hooks are handled by the Jaspr client runtime when `runJasprNextClient()` is used; the vanilla `client_runtime.dart` remains as a no-client-entry fallback.
+- Soft navigation that inserts new `@client` islands re-mounts the Jaspr client root to hydrate them; client component state in existing islands resets on that transition.
+- Intercepting routes are selected for soft navigation based on the source pathname; parallel slots return replacement fragments. Modal close semantics and layout-internal slot state preservation are still partial.
+- Streaming resolves Suspense boundaries out of order and supports nested boundaries; PPR stores a static shell and streams dynamic holes. Client components inside deferred chunks are not hydrated in place.
 - i18n message interpolation supports `{name}` placeholders only (no ICU plural/select or date/number formatting yet); `LoadingModule` skeletons are locale-neutral.
-- `loading.dart` is page-level (nearest ancestor), not per-layout. Streaming SSR and `Document.head` tag replacement during soft navigation are not implemented yet.
-- Jaspr prints a warning about a missing `.client.dart` on SSR renders; harmless in SSR-only mode.
+- `loading.dart` is scanned along the whole segment chain and all loading templates are embedded; per-layout Suspense boundaries tied to each loading file are still limited. Soft navigation updates the main head tags (title/description/meta/lang/dir) but not every `<head>` element.
+- Client bundles are currently compiled as a single `main.client.dart.js` plus deferred component chunks; route-level code splitting and incremental HMR are tracked in the parity plan.
+- Pages Router support covers `pages/`, `_app`, 404/500/error, APIs and the main data functions; `_document`, `getStaticPaths`/fallback and `next/router` hooks are still missing.
+- `next/font` build-time self-hosting, `next/dynamic` automatic code splitting, the built-in image optimizer, `basePath`/`assetPrefix`, staged rewrites and `output: export` remain on the parity roadmap.
 - On slow machines JIT `dart run` is slow to start; `jaspr_next dev` precompiles a kernel snapshot (`.jaspr_next/dev_server.dill`) to make restarts faster.

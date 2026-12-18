@@ -48,10 +48,7 @@ Env loadEnvConfig(
     if (!seen.add(name)) continue;
     final file = File(_join(dir, name));
     if (!file.existsSync()) continue;
-    final parsed = parseDotenv(
-      file.readAsStringSync(),
-      expand: false,
-    );
+    final parsed = parseDotenv(file.readAsStringSync(), expand: false);
     for (final entry in parsed.entries) {
       if (process.containsKey(entry.key) ||
           rawFileValues.containsKey(entry.key)) {

@@ -247,6 +247,18 @@ void main() {
       },
     );
 
+    test(
+      'renders @client components with hydration markers and client script',
+      () async {
+        final response = await app.get('/about');
+        expect(response.statusCode, 200);
+        expect(response.bodyText, contains('main.client.dart.js'));
+        expect(response.bodyText, contains('<!--@counter'));
+        expect(response.bodyText, contains('"initial":1'));
+        expect(response.bodyText, contains('data-nj-counter'));
+      },
+    );
+
     test('embeds loading templates and the route table', () async {
       final response = await app.get('/');
       expect(response.bodyText, contains('data-nj-loading="loading:"'));
