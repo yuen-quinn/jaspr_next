@@ -1,4 +1,4 @@
-import '../dialect/postgres_dialect.dart';
+import '../dialect/sql_dialect.dart';
 import '../metadata/column_ref.dart';
 import '../metadata/table_metadata.dart';
 import 'expression.dart';
@@ -6,9 +6,9 @@ import 'expression.dart';
 /// Common surface implemented by single-table and joined SELECT queries.
 abstract interface class QuerySpec<R> {
   Map<String, String> get tableAliases;
-  void writeSelectSql(SqlWriter writer, PostgresDialect dialect);
-  void writeCountSql(SqlWriter writer, PostgresDialect dialect);
-  void writeWhereSql(SqlWriter writer, PostgresDialect dialect);
+  void writeSelectSql(SqlWriter writer, SqlDialect dialect);
+  void writeCountSql(SqlWriter writer, SqlDialect dialect);
+  void writeWhereSql(SqlWriter writer, SqlDialect dialect);
   R mapRow(Map<String, Object?> row);
 }
 
@@ -27,7 +27,7 @@ abstract interface class JoinMutableQuery {
   /// subquery for UPDATE/DELETE on the left table).
   void writeKeySelectSql(
     SqlWriter writer,
-    PostgresDialect dialect,
+    SqlDialect dialect,
     List<ColumnRef<dynamic>> keyColumns,
   );
 }

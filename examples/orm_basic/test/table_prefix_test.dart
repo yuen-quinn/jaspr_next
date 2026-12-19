@@ -66,21 +66,24 @@ void main() {
 
     tearDownAll(() => orm.close());
 
-    test('sync creates prefixed physical tables and ignores logical names', () async {
-      final tables = await orm.driver.query(
-        'SELECT table_name FROM information_schema.tables '
-        "WHERE table_schema = 'public' AND table_name LIKE 'pfx_%'",
-      );
-      expect(
-        tables.map((row) => row['table_name']),
-        containsAll(['pfx_users', 'pfx_posts', 'pfx_comments', 'pfx_tags']),
-      );
+    test(
+      'sync creates prefixed physical tables and ignores logical names',
+      () async {
+        final tables = await orm.driver.query(
+          'SELECT table_name FROM information_schema.tables '
+          "WHERE table_schema = 'public' AND table_name LIKE 'pfx_%'",
+        );
+        expect(
+          tables.map((row) => row['table_name']),
+          containsAll(['pfx_users', 'pfx_posts', 'pfx_comments', 'pfx_tags']),
+        );
 
-      final sql = Users.where((u) => u.email.eq('a@example.com')).toSql(
-        session: orm.session,
-      );
-      expect(sql, contains('"pfx_users"'));
-    });
+        final sql = Users.where(
+          (u) => u.email.eq('a@example.com'),
+        ).toSql(session: orm.session);
+        expect(sql, contains('"pfx_users"'));
+      },
+    );
 
     test('CRUD, joins, relations and include use the prefix', () {
       return orm.run((db) async {
@@ -107,17 +110,15 @@ void main() {
           [post.id, tag.id],
         );
 
-        final rows = await Users.join(
-          Posts,
-          on: (u, p) => u.id.eq(p.authorId),
-        ).where((u, p) => p.published.eq(true))
+        final rows = await Users.join(Posts, on: (u, p) => u.id.eq(p.authorId))
+            .where((u, p) => p.published.eq(true))
             .select2((u, p) => (u.email, p.title))
             .toList();
         expect(rows, [('alice@example.com', 'Prefixed')]);
 
-        final loaded = await Posts.where((p) => p.id.eq(post.id))
-            .include((p) => [p.tags])
-            .first();
+        final loaded = await Posts.where(
+          (p) => p.id.eq(post.id),
+        ).include((p) => [p.tags]).first();
         expect(loaded.tags.map((t) => t.name), ['dart']);
 
         final withTag = await Posts.where(
@@ -130,9 +131,9 @@ void main() {
         ).toList();
         expect(withPost.map((u) => u.id), [user.id]);
 
-        final updated = await Posts.where((p) => p.id.eq(post.id)).update(
-          const PostPatch(views: Optional.set(9)),
-        );
+        final updated = await Posts.where(
+          (p) => p.id.eq(post.id),
+        ).update(const PostPatch(views: Optional.set(9)));
         expect(updated, 1);
         expect((await Posts.findByPk(post.id))?.views, 9);
 

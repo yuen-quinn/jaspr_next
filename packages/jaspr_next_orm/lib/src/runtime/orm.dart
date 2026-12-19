@@ -3,14 +3,20 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../annotations/annotations.dart' show IdStrategy;
 import '../dialect/postgres_dialect.dart';
+import '../dialect/sql_ddl_dialect.dart';
+import '../dialect/sqlite_dialect.dart';
+import '../driver/database_driver.dart';
 import '../driver/postgres_driver.dart';
+import '../driver/sqlite_driver.dart';
 import '../metadata/index_spec.dart';
 import '../schema/migration.dart';
 import '../schema/schema.dart';
 import '../types/sql_type.dart';
 import '../types/vector.dart';
 import 'config.dart';
+import 'errors.dart';
 import 'session.dart';
 import 'snowflake.dart';
 
@@ -22,7 +28,29 @@ final class Orm {
 
   final OrmConfig config;
   final Snowflake snowflake;
-  late final PostgresDriver driver = PostgresDriver(config.database);
+
+  /// The database driver selected by [OrmConfig.database].
+  late final DatabaseDriver driver = _createDriver(config.database);
+
+  /// The SQL dialect selected by [OrmConfig.database].
+  late final SqlDdlDialect dialect = _createDialect(
+    config.database,
+    config.tablePrefix,
+  );
+
+  static DatabaseDriver _createDriver(DatabaseConfig database) =>
+      switch (database) {
+        final PostgresDatabase db => PostgresDriver(db),
+        final SqliteDatabase db => SqliteDriver(db),
+      };
+
+  static SqlDdlDialect _createDialect(
+    DatabaseConfig database,
+    String tablePrefix,
+  ) => switch (database) {
+    PostgresDatabase() => PostgresDialect(tablePrefix: tablePrefix),
+    SqliteDatabase() => SqliteDialect(tablePrefix: tablePrefix),
+  };
 
   static void _validateTablePrefix(String prefix) {
     if (prefix.contains('"') || prefix.contains('.') || prefix.contains(' ')) {
@@ -56,19 +84,36 @@ final class Orm {
     return config.snowflake;
   }
 
-  PostgresDialect get _dialect =>
-      PostgresDialect(tablePrefix: config.tablePrefix);
   static const String _migrationTable = '_nj_orm_migrations';
   static final RegExp _migrationFile = RegExp(r'^migration_(\d+)\.dart$');
 
+  /// Whether at least one configured table uses Snowflake primary keys.
+  bool get _usesSnowflakeIds {
+    for (final table in config.tables) {
+      for (final column in table.primaryKey) {
+        final strategy =
+            column.idStrategy ??
+            (column.autoIncrement
+                ? IdStrategy.autoIncrement
+                : IdStrategy.snowflake);
+        if (strategy == IdStrategy.snowflake) return true;
+      }
+    }
+    return false;
+  }
+
   Future<void> open() async {
     if (!config.debug &&
+        _usesSnowflakeIds &&
         snowflake.config.nodeId == 0 &&
         (Platform.environment['NJ_ORM_NODE_ID']?.trim().isEmpty ?? true)) {
       throw StateError(
         'Snowflake nodeId must be configured in production. '
         'Set NJ_ORM_NODE_ID or pass SnowflakeConfig(nodeId: ...).',
       );
+    }
+    for (final table in config.tables) {
+      dialect.validateTable(table);
     }
     await driver.open();
   }
@@ -109,45 +154,60 @@ final class Orm {
     var vectorExtensionEnsured = false;
     final seen = <String>{};
     for (final table in config.tables) {
-      final qualified =
-          '${table.schema ?? 'public'}.${_dialect.physicalTableName(table.name)}';
+      final qualified = dialect.supportsSchemas
+          ? '${table.schema ?? 'public'}.${dialect.physicalTableName(table.name)}'
+          : dialect.physicalTableName(table.name);
       if (!seen.add(qualified)) {
         throw StateError('Duplicate table metadata for "$qualified".');
       }
-      if (table.schema != null && table.schema!.isNotEmpty) {
+      if (dialect.supportsSchemas &&
+          table.schema != null &&
+          table.schema!.isNotEmpty) {
         await driver.execute(
-          'CREATE SCHEMA IF NOT EXISTS ${_dialect.quote(table.schema!)}',
+          'CREATE SCHEMA IF NOT EXISTS ${dialect.quote(table.schema!)}',
         );
       }
       final schema = TableSchema.fromMetadata(table);
-      for (final enumType in schema.enumTypes) {
-        await ensureEnumType(
-          driver,
-          enumType,
-          _dialect,
-          addMissingValues: true,
-        );
+      if (dialect.supportsNativeEnums) {
+        for (final enumType in schema.enumTypes) {
+          await ensureEnumType(
+            driver,
+            enumType,
+            dialect,
+            addMissingValues: true,
+          );
+        }
       }
-      if (schema.requiresVectorExtension && !vectorExtensionEnsured) {
-        await ensureVectorExtensionOn(driver);
-        vectorExtensionEnsured = true;
+      if (schema.requiresVectorExtension) {
+        if (!dialect.supportsVector) {
+          throw OrmUnsupportedFeature(
+            '${dialect.name} does not support pgvector columns or indexes.',
+          );
+        }
+        if (!vectorExtensionEnsured) {
+          await ensureVectorExtensionOn(driver);
+          vectorExtensionEnsured = true;
+        }
       }
-      await driver.execute(buildCreateTableSql(schema, _dialect));
-      final rows = await driver.query(
-        'SELECT column_name FROM information_schema.columns '
-        r'WHERE table_schema = $1 AND table_name = $2',
-        [table.schema ?? 'public', _dialect.physicalTableName(table.name)],
+      await driver.execute(dialect.createTableSql(schema));
+      final existing = await dialect.existingColumns(
+        driver,
+        table.name,
+        schema: table.schema,
       );
-      final existing = {for (final row in rows) row['column_name'] as String};
-      final target = _dialect.qualifiedTable(table.name, table.schema);
       for (final column in table.columns) {
         if (existing.contains(column.name)) continue;
         await driver.execute(
-          'ALTER TABLE $target ADD COLUMN IF NOT EXISTS '
-          '${columnDdl(ColumnSchema.fromMetadata(column), _dialect, inlinePrimaryKey: false)}',
+          dialect.addColumnSql(
+            table.name,
+            ColumnSchema.fromMetadata(column),
+            schema: table.schema,
+          ),
         );
       }
-      await _syncIndexes(schema);
+      if (dialect.supportsVector) {
+        await _syncIndexes(schema);
+      }
     }
   }
 
@@ -181,8 +241,8 @@ final class Orm {
         'WHERE nt.nspname = \$1 AND t.relname = \$2 AND i.relname = \$3',
         [
           schema.schema,
-          _dialect.physicalTableName(schema.name),
-          _dialect.physicalIndexName(index.name),
+          dialect.physicalTableName(schema.name),
+          dialect.physicalIndexName(index.name),
         ],
       );
       final expectedOptions = switch (index.method) {
@@ -204,15 +264,14 @@ final class Orm {
       if (matches) continue;
       if (existing.isNotEmpty) {
         await driver.execute(
-          'DROP INDEX IF EXISTS ${_dialect.qualifiedIndex(index.name, schema.schema)}',
+          'DROP INDEX IF EXISTS ${dialect.qualifiedIndex(index.name, schema.schema)}',
         );
       }
       await driver.execute(
-        buildCreateIndexSql(
+        dialect.createVectorIndexSql(
           table: schema.name,
           schema: schema.schema,
           index: index,
-          dialect: _dialect,
           dimension: dimensions,
         ),
       );
@@ -241,34 +300,20 @@ final class Orm {
   }
 
   String get _migrationTableSql =>
-      _dialect.qualifiedTable(_migrationTable, 'public');
-  static const int _migrationLockKey = 0x6e6a5f6f726d;
-
-  Future<T> _withMigrationLock<T>(
-    Future<T> Function(PostgresConnection conn) body,
-  ) => driver.withConnection((conn) async {
-    await conn.execute('SELECT pg_advisory_lock($_migrationLockKey)');
-    try {
-      return await body(conn);
-    } finally {
-      try {
-        await conn.execute('SELECT pg_advisory_unlock($_migrationLockKey)');
-      } catch (_) {}
-    }
-  });
+      dialect.qualifiedTable(_migrationTable, 'public');
 
   Future<void> _ensureMigrationTable(SqlExecutor executor) async {
-    await executor.execute(
-      'CREATE TABLE IF NOT EXISTS $_migrationTableSql ('
-      '"version" bigint PRIMARY KEY, '
-      '"name" text NOT NULL DEFAULT \'\', '
-      '"checksum" text NOT NULL DEFAULT \'\', '
-      '"applied_at" timestamptz NOT NULL DEFAULT now())',
+    await executor.execute(dialect.migrationTableDdl(_migrationTableSql));
+    final columns = await dialect.existingColumns(
+      executor,
+      _migrationTable,
+      schema: 'public',
     );
-    await executor.execute(
-      'ALTER TABLE $_migrationTableSql '
-      'ADD COLUMN IF NOT EXISTS "checksum" text NOT NULL DEFAULT \'\'',
-    );
+    if (!columns.contains('checksum')) {
+      await executor.execute(
+        dialect.addMigrationChecksumDdl(_migrationTableSql),
+      );
+    }
   }
 
   Future<Map<int, String>> _appliedMigrations(SqlExecutor executor) async {
@@ -283,15 +328,15 @@ final class Orm {
 
   /// Applies pending migrations in version order, each in its own transaction.
   ///
-  /// Uses a PostgreSQL advisory lock so multiple instances cannot migrate at
-  /// the same time. Destructive operations require [allowDestructive].
+  /// Uses a cross-process lock so multiple instances cannot migrate at the same
+  /// time. Destructive operations require [allowDestructive].
   Future<List<Migration>> migrate({
     bool dryRun = false,
     bool allowDestructive = false,
   }) async {
     final migrations = [...config.migrations]
       ..sort((a, b) => a.version.compareTo(b.version));
-    return _withMigrationLock((conn) async {
+    return driver.withMigrationLock((conn) async {
       await _ensureMigrationTable(conn);
       final appliedMap = await _appliedMigrations(conn);
       final applied = appliedMap.keys.toSet();
@@ -333,7 +378,7 @@ final class Orm {
         await conn.transaction((tx) async {
           final ctx = MigrationContext.internalWithOptions(
             tx,
-            dialect: _dialect,
+            dialect: dialect,
             allowDestructive: allowDestructive,
           );
           final session = OrmSession.internal(
@@ -344,7 +389,8 @@ final class Orm {
           await session.run(() => migration.up(ctx));
           await tx.execute(
             'INSERT INTO $_migrationTableSql ("version", "name", "checksum") '
-            'VALUES (\$1, \$2, \$3)',
+            'VALUES (${dialect.placeholder(1)}, ${dialect.placeholder(2)}, '
+            '${dialect.placeholder(3)})',
             [migration.version, migration.name, migration.checksum],
           );
           executed.add(migration);
@@ -360,7 +406,7 @@ final class Orm {
     bool allowDestructive = false,
   }) async {
     if (steps <= 0) return [];
-    return _withMigrationLock((conn) async {
+    return driver.withMigrationLock((conn) async {
       await _ensureMigrationTable(conn);
       final applied = await _appliedMigrations(conn);
       if (applied.isEmpty) return [];
@@ -380,7 +426,7 @@ final class Orm {
         await conn.transaction((tx) async {
           final ctx = MigrationContext.internalWithOptions(
             tx,
-            dialect: _dialect,
+            dialect: dialect,
             allowDestructive: allowDestructive,
           );
           final session = OrmSession.internal(
@@ -390,7 +436,8 @@ final class Orm {
           );
           await session.run(() => migration.down(ctx));
           await tx.execute(
-            'DELETE FROM $_migrationTableSql WHERE "version" = \$1',
+            'DELETE FROM $_migrationTableSql '
+            'WHERE "version" = ${dialect.placeholder(1)}',
             [version],
           );
         });
@@ -402,7 +449,7 @@ final class Orm {
 
   Future<({List<int> applied, List<Migration> pending})>
   migrationStatus() async {
-    return _withMigrationLock((conn) async {
+    return driver.withMigrationLock((conn) async {
       await _ensureMigrationTable(conn);
       final applied = (await _appliedMigrations(conn)).keys.toSet();
       final pending =
@@ -414,21 +461,34 @@ final class Orm {
 
   /// Drops every configured table and the migration history table.
   Future<void> resetDatabase() async {
-    for (final table in config.tables.reversed) {
+    Future<void> dropAll() async {
+      for (final table in config.tables.reversed) {
+        await driver.execute(
+          dialect.dropTableSql(table.name, schema: table.schema),
+        );
+      }
+      if (dialect.supportsNativeEnums) {
+        final enumTypes = <String, NativeEnumType>{};
+        for (final table in config.tables) {
+          for (final type in TableSchema.fromMetadata(table).enumTypes) {
+            enumTypes['${type.schema}.${type.name}'] = type;
+          }
+        }
+        for (final type in enumTypes.values) {
+          await driver.execute(dialect.dropEnumTypeSql(type));
+        }
+      }
       await driver.execute(
-        'DROP TABLE IF EXISTS ${_dialect.qualifiedTable(table.name, table.schema)} CASCADE',
+        dialect.dropTableSql(_migrationTable, schema: 'public'),
       );
     }
-    final enumTypes = <String, NativeEnumType>{};
-    for (final table in config.tables) {
-      for (final type in TableSchema.fromMetadata(table).enumTypes) {
-        enumTypes['${type.schema}.${type.name}'] = type;
-      }
+
+    final current = driver;
+    if (current is SqliteDriver) {
+      await current.withForeignKeysDisabled(dropAll);
+    } else {
+      await dropAll();
     }
-    for (final type in enumTypes.values) {
-      await driver.execute(buildDropEnumTypeSql(type, _dialect));
-    }
-    await driver.execute('DROP TABLE IF EXISTS $_migrationTableSql CASCADE');
   }
 
   /// Compares [config.tables] against the saved schema snapshot and writes a new
@@ -486,16 +546,11 @@ final class Orm {
         }
       }
       final oldIndexes = {for (final index in old.indexes) index.name: index};
-      final newIndexes = {
-        for (final index in table.indexes) index.name: index,
-      };
+      final newIndexes = {for (final index in table.indexes) index.name: index};
       for (final index in table.indexes) {
         final before = oldIndexes[index.name];
         if (before == null) {
-          add(
-            _createIndexCall(table, index),
-            _dropIndexCall(table, index),
-          );
+          add(_createIndexCall(table, index), _dropIndexCall(table, index));
         } else if (before != index) {
           add(_dropIndexCall(table, before), _createIndexCall(table, before));
           add(_createIndexCall(table, index), _dropIndexCall(table, index));

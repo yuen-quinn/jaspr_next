@@ -74,6 +74,7 @@ final class SqlType<T> {
     required this.decodeValue,
     this.driverType,
     this.identityEncode = false,
+    this.identityDecode = false,
     this.nativeEnum,
     this.vectorDimension,
   });
@@ -83,6 +84,7 @@ final class SqlType<T> {
     this.encodeValue,
     this.decodeValue, {
     this.driverType,
+    this.identityDecode = true,
   }) : identityEncode = true,
        nativeEnum = null,
        vectorDimension = null;
@@ -92,6 +94,12 @@ final class SqlType<T> {
   final T Function(Object? value) decodeValue;
   final Type? driverType;
   final bool identityEncode;
+
+  /// Whether [decodeValue] must run even when the raw value is already a [T].
+  ///
+  /// Types like `jsonb` use `Object?` as their Dart type, so `value is T` is
+  /// always true and would otherwise skip JSON decoding.
+  final bool identityDecode;
 
   /// Set when this column uses a native PostgreSQL enum type.
   final NativeEnumType? nativeEnum;
@@ -159,18 +167,21 @@ final class SqlType<T> {
     _idGeneric,
     _decodeStringList,
     driverType: Type.textArray,
+    identityDecode: false,
   );
   static const SqlType<List<int>> bigintArray = SqlType.identity(
     'bigint[]',
     _idGeneric,
     _decodeIntList,
     driverType: Type.bigIntegerArray,
+    identityDecode: false,
   );
   static const SqlType<List<String>> uuidArray = SqlType.identity(
     'uuid[]',
     _idGeneric,
     _decodeStringList,
     driverType: Type.uuidArray,
+    identityDecode: false,
   );
   static const SqlType<Range<int>> int4Range = SqlType.identity(
     'int4range',
@@ -208,8 +219,8 @@ final class SqlType<T> {
     decodeValue: (value) {
       if (value is T) return value;
       final raw = switch (value) {
-        String v => v,
-        UndecodedBytes bytes => bytes.asString,
+        final String v => v,
+        final UndecodedBytes bytes => bytes.asString,
         _ => throw FormatException(
           'Cannot decode $value as enum ${type.sqlName}',
         ),
@@ -330,6 +341,9 @@ String _decodeString(Object? value) {
 
 DateTime _decodeDateTime(Object? value) {
   if (value is DateTime) return value.toUtc();
+  if (value is num) {
+    return DateTime.fromMillisecondsSinceEpoch(value.toInt(), isUtc: true);
+  }
   if (value is String) return DateTime.parse(value).toUtc();
   throw FormatException('Cannot decode $value as DateTime');
 }
@@ -351,13 +365,15 @@ Decimal _decodeDecimal(Object? value) {
 }
 
 List<String> _decodeStringList(Object? value) {
-  if (value is! List) throw FormatException('Cannot decode $value as array');
-  return [for (final item in value) item as String];
+  final raw = value is String ? jsonDecode(value) : value;
+  if (raw is! List) throw FormatException('Cannot decode $value as array');
+  return [for (final item in raw) item as String];
 }
 
 List<int> _decodeIntList(Object? value) {
-  if (value is! List) throw FormatException('Cannot decode $value as array');
-  return [for (final item in value) (item as num).toInt()];
+  final raw = value is String ? jsonDecode(value) : value;
+  if (raw is! List) throw FormatException('Cannot decode $value as array');
+  return [for (final item in raw) (item as num).toInt()];
 }
 
 Range<int> _decodeRangeInt(Object? value) => value is Range<int>

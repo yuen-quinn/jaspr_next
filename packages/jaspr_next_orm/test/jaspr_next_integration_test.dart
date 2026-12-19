@@ -35,6 +35,7 @@ void main() {
       OrmDeadlock('deadlock'): 503,
       OrmConnectionError('conn'): 503,
       OrmTimeout('timeout'): 503,
+      OrmUnsupportedFeature('unsupported'): 500,
       OrmReadOnlyError(): 503,
       OrmNotInitializedError(): 500,
     };

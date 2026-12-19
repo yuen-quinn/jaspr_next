@@ -1,7 +1,7 @@
 # jaspr_next_orm 设计 v3
 
 > 决策：**完全自研**，不依赖 loxia。
-> 数据库：**暂时只支持 PostgreSQL**。
+> 数据库：**PostgreSQL 17+ 与 SQLite 3.39+**（通过 `SqlDialect` / `DatabaseDriver` 抽象）。
 > API 风格：**`Users.where(...)` 类型安全 gateway**。
 > 硬性要求：**业务代码不写 SQL**；**隐藏字段（密码等）默认不输出**。
 > 状态：M1–M5 与 M6 核心（session / 事务 / 缓存标签 / 错误映射 / 配置期只读）已实现；剩余缺口见下方“尚未开始”。
@@ -13,12 +13,12 @@
 
 - 注解：`@Table`、`@Id`（默认 Snowflake）、`@Column`、`@Hidden`、时间戳、`@Version`
 - `build_runner` 生成：表对象、typed 列、`Insert`/`Patch`、`fromRow`、`toJson`
-- PostgreSQL 驱动、连接池、错误映射
+- PostgreSQL 驱动（连接池、错误映射）与 SQLite 驱动（单连接、WAL、文件锁）
 - 单表 `where / orderBy / limit / offset / select / count / firstOrNull`
 - `insert / insertAll（顺序实现）/ update / delete`（软删除）
 - `orm.run` 请求级 Zone session、`orm.transaction`
 - `orm.sync` 建表与补列
-- 集成测试：`examples/orm_basic`（25 个 PostgreSQL 测试）
+- 集成测试：`examples/orm_basic`（PostgreSQL 与 SQLite；共 102 个测试）
 
 M2 已完成：
 
@@ -96,8 +96,8 @@ M5 已完成：
 
 | 决策 | 选择 |
 | --- | --- |
-| 数据库 | PostgreSQL 17+，只做 PG 方言 |
-| 是否支持 SQLite/MySQL | 暂不支持；后续通过 `SqlDialect` 扩展 |
+| 数据库 | PostgreSQL 17+ 与 SQLite 3.39+ |
+| 是否支持 SQLite/MySQL | SQLite 已支持；MySQL 暂不支持 |
 | 业务代码写 SQL | **不允许**；公共 API 没有 raw SQL |
 | 迁移 | 元数据驱动 DDL + Dart 迁移 DSL，同样不写 SQL |
 | 主键 | 单列 `int` 的 `@Id()` **默认 Snowflake** |
@@ -109,7 +109,7 @@ M5 已完成：
 一句话：
 
 ```
-Users.where(...) → 类型安全 AST → PostgreSQL SQL → 驱动
+Users.where(...) → 类型安全 AST → SQL（PostgreSQL / SQLite）→ 驱动
                          ↑
                  不暴露任何 SQL 字符串给业务代码
 ```
@@ -133,7 +133,7 @@ Users.where(...) → 类型安全 AST → PostgreSQL SQL → 驱动
 
 ### 2.2 非目标（0.1）
 
-- 不做 SQLite/MySQL。
+- 不做 MySQL。
 - 不做读写分离、多租户路由、分库分表、分布式事务。
 - 不做 Identity Map、懒加载代理、跨请求一级缓存。
 - 不做 ActiveRecord 隐式 flush。
@@ -194,7 +194,7 @@ dependencies:
   dart_style: ^3.1.0
 ```
 
-> 只支持 PostgreSQL 后，driver 和方言层大幅变薄；不需要为 SQLite 的 `?`、MySQL 的反引号/无 `RETURNING` 做妥协。
+> 方言层通过 `SqlDialect` 隔离：PostgreSQL 使用 `$n`，SQLite 使用 `?`；MySQL 的反引号等差异不在当前范围内。
 
 ---
 
@@ -815,7 +815,7 @@ OrmConfig(
 
 ---
 
-## 10. 驱动与执行（仅 PostgreSQL）
+## 10. 驱动与执行（PostgreSQL / SQLite）
 
 ### 10.1 驱动
 
@@ -834,6 +834,15 @@ final class PostgresDatabase {
 - 原生 array / range / inet / jsonb / numeric / uuid / timestamptz；
 - 事务从池中固定连接；
 - 语句超时、连接超时、慢查询日志。
+
+SQLite 驱动（`SqliteDriver`）：
+
+- `package:sqlite3` 单连接；WAL、`busy_timeout`、`foreign_keys`、`case_sensitive_like`；
+- 参数归一化：`bool` → 0/1，`DateTime` → UTC epoch 毫秒，数组/Map → JSON 文本，`Uint8List` → BLOB；
+- 事务串行化：`BEGIN IMMEDIATE`（写）/`BEGIN`（只读），嵌套 `SAVEPOINT`；
+- 迁移锁：文件旁 `<db>.migrate.lock` 的 OS 文件锁（跨进程），内存库用进程内队列；
+- 类型映射：`INTEGER` / `REAL` / `NUMERIC` / `TEXT` / `BLOB`；native enum → `TEXT + CHECK`；
+- 不支持：pgvector、range、`FOR UPDATE`、`EXPLAIN ANALYZE`、`ALTER COLUMN TYPE`、非 `public`/`main` schema；在 `open()` 时抛 `OrmUnsupportedFeature`。
 
 ### 10.2 执行器职责
 
@@ -986,7 +995,7 @@ final posts = await ctx.db.cachedFor<Post>(
 - **jaspr_next e2e**：页面/API/action + `jaspr_next_test`；
 - **性能**：insert/batch/join/upsert 对比裸 driver。
 
-> 因为暂时只支持 PostgreSQL，测试不再使用 SQLite 内存库；CI 需要启动一个 Postgres service。
+> 集成测试同时覆盖 PostgreSQL 与 SQLite：PostgreSQL 使用 `TEST_DATABASE_URL`（CI 启动 Postgres service），SQLite 使用内存库/临时文件，可单独运行 `dart test test/sqlite`。
 
 ---
 

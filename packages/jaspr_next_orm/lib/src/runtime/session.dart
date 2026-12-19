@@ -4,8 +4,8 @@ import 'package:jaspr_next/server.dart' show cached, revalidateTag;
 import 'package:uuid/uuid.dart';
 
 import '../annotations/annotations.dart';
-import '../dialect/postgres_dialect.dart';
-import '../driver/postgres_driver.dart';
+import '../dialect/sql_dialect.dart';
+import '../driver/sql_executor.dart';
 import '../metadata/column_ref.dart';
 import '../metadata/db_table.dart';
 import '../metadata/relation.dart';
@@ -13,7 +13,6 @@ import '../metadata/table_metadata.dart';
 import '../query/expression.dart';
 import '../query/query.dart';
 import '../query/query_spec.dart';
-import '../types/sql_type.dart';
 import 'config.dart';
 import 'errors.dart';
 import 'orm.dart';
@@ -139,6 +138,11 @@ final class OrmSession {
     int? efSearch,
     int? ivfflatProbes,
   }) async {
+    if (!dialect.supportsVector) {
+      throw OrmUnsupportedFeature(
+        '${dialect.name} does not support vector search options.',
+      );
+    }
     if (!_inTransaction) {
       throw StateError(
         'setVectorSearchOptions(...) must be called inside a transaction.',
@@ -192,8 +196,7 @@ final class OrmSession {
   Future<T> run<T>(FutureOr<T> Function() body) =>
       runZoned(() async => await body(), zoneValues: {#njOrmSession: this});
 
-  PostgresDialect get dialect =>
-      PostgresDialect(tablePrefix: orm.config.tablePrefix);
+  SqlDialect get dialect => orm.dialect;
 
   void _ensureWritable() {
     if (readOnly) throw const OrmReadOnlyError();
@@ -393,7 +396,7 @@ final class OrmSession {
 
   void _writeJoinKeyPredicate(
     SqlWriter writer,
-    PostgresDialect dialect,
+    SqlDialect dialect,
     JoinMutableQuery query,
     TableMetadata target,
   ) {
@@ -1014,7 +1017,9 @@ final class OrmSession {
   }
 
   int _chunkSize(int columnCount, int requested) {
-    final byBudget = columnCount == 0 ? requested : 60000 ~/ columnCount;
+    final byBudget = columnCount == 0
+        ? requested
+        : dialect.parameterBudget ~/ columnCount;
     final limit = byBudget < requested ? byBudget : requested;
     return limit < 1 ? 1 : limit;
   }
@@ -1053,15 +1058,13 @@ final class OrmSession {
   }) async {
     final writer = _writer(tableAliases: query.tableAliases);
     query.writeSelectSql(writer, dialect);
-    final prefix = analyze
-        ? 'EXPLAIN (ANALYZE, FORMAT TEXT)'
-        : 'EXPLAIN (FORMAT TEXT)';
+    final sql = dialect.explainSql(writer.toString(), analyze: analyze);
     final rows = await executor.query(
-      '$prefix ${writer.toString()}',
+      sql,
       writer.parameters,
       writer.parameterTypes,
     );
-    return [for (final row in rows) '${row.values.first ?? ''}'].join('\n');
+    return [for (final row in rows) dialect.explainRowText(row)].join('\n');
   }
 
   SqlWriter _writer({Map<String, String> tableAliases = const {}}) => SqlWriter(
@@ -1114,9 +1117,7 @@ final class OrmSession {
     final columns = table.columns
         .map((column) {
           final quoted = dialect.quote(column.name);
-          return identical(column.sqlType, SqlType.inet)
-              ? 'host($quoted) AS $quoted'
-              : quoted;
+          return '${dialect.projectColumn(quoted, column.sqlType)} AS $quoted';
         })
         .join(', ');
     return 'RETURNING $columns';

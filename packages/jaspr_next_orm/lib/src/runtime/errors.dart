@@ -64,3 +64,8 @@ final class OrmReadOnlyError extends OrmException {
 final class OrmExtensionUnavailable extends OrmException {
   const OrmExtensionUnavailable(super.message, {super.cause, super.code});
 }
+
+/// Thrown when the configured database cannot represent a requested feature.
+final class OrmUnsupportedFeature extends OrmException {
+  const OrmUnsupportedFeature(super.message, {super.cause, super.code});
+}

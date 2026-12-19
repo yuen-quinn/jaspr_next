@@ -1,5 +1,6 @@
 import '../dialect/postgres_dialect.dart';
-import '../driver/postgres_driver.dart';
+import '../dialect/sql_ddl_dialect.dart';
+import '../driver/sql_executor.dart';
 import '../metadata/db_table.dart';
 import '../metadata/index_spec.dart';
 import '../query/query.dart';
@@ -39,12 +40,12 @@ final class MigrationContext {
 
   factory MigrationContext.internalWithOptions(
     SqlExecutor executor, {
-    PostgresDialect dialect = const PostgresDialect(),
+    SqlDdlDialect dialect = const PostgresDialect(),
     bool allowDestructive = false,
   }) => MigrationContext._(executor, dialect, allowDestructive);
 
   final SqlExecutor _executor;
-  final PostgresDialect dialect;
+  final SqlDdlDialect dialect;
 
   /// Whether destructive DDL (drop table/column, alter type) is permitted.
   final bool allowDestructive;
@@ -58,39 +59,54 @@ final class MigrationContext {
     }
   }
 
+  void _requireVector() {
+    if (!dialect.supportsVector) {
+      throw OrmUnsupportedFeature(
+        '${dialect.name} does not support pgvector columns or indexes.',
+      );
+    }
+  }
+
   /// Typed query entry point for data migrations. Terminal calls resolve the
   /// current migration session from the Zone.
   Query<T, C, Cols> query<T, C extends DbTable<T, C, Cols>, Cols>(
     DbTable<T, C, Cols> table,
   ) => table.all();
 
-  Future<void> createEnumType(NativeEnumType type) =>
-      ensureEnumType(_executor, type, dialect);
+  Future<void> createEnumType(NativeEnumType type) async {
+    if (!dialect.supportsNativeEnums) return;
+    await ensureEnumType(_executor, type, dialect);
+  }
 
-  Future<void> dropEnumType(NativeEnumType type) {
+  Future<void> dropEnumType(NativeEnumType type) async {
+    if (!dialect.supportsNativeEnums) return;
     _requireDestructive('drop enum type "$type"');
-    return _executor.execute(buildDropEnumTypeSql(type, dialect));
+    await _executor.execute(dialect.dropEnumTypeSql(type));
   }
 
   /// Enables pgvector (`CREATE EXTENSION IF NOT EXISTS vector`).
-  Future<void> ensureVectorExtension() => ensureVectorExtensionOn(_executor);
+  Future<void> ensureVectorExtension() {
+    _requireVector();
+    return ensureVectorExtensionOn(_executor);
+  }
 
   Future<void> createTable(TableSchema table) async {
-    for (final type in table.enumTypes) {
-      await ensureEnumType(_executor, type, dialect);
+    if (dialect.supportsNativeEnums) {
+      for (final type in table.enumTypes) {
+        await ensureEnumType(_executor, type, dialect);
+      }
     }
     if (table.requiresVectorExtension) {
       await ensureVectorExtension();
     }
-    await _executor.execute(buildCreateTableSql(table, dialect));
+    await _executor.execute(dialect.createTableSql(table));
     for (final index in table.indexes) {
       final dimensions = _indexDimensions(table, index);
       await _executor.execute(
-        buildCreateIndexSql(
+        dialect.createVectorIndexSql(
           table: table.name,
           schema: table.schema,
           index: index,
-          dialect: dialect,
           dimension: dimensions,
         ),
       );
@@ -104,10 +120,12 @@ final class MigrationContext {
   }) async {
     _requireDestructive('drop table "$name"');
     await _executor.execute(
-      'DROP TABLE IF EXISTS ${dialect.qualifiedTable(name, schema ?? 'public')} CASCADE',
+      dialect.dropTableSql(name, schema: schema ?? 'public'),
     );
-    for (final type in enumTypes) {
-      await dropEnumTypeIfUnused(_executor, type, dialect);
+    if (dialect.supportsNativeEnums) {
+      for (final type in enumTypes) {
+        await dropEnumTypeIfUnused(_executor, type, dialect);
+      }
     }
   }
 
@@ -116,23 +134,21 @@ final class MigrationContext {
     ColumnSchema column, {
     String? schema,
   }) async {
-    if (column.enumType != null) {
+    if (column.enumType != null && dialect.supportsNativeEnums) {
       await ensureEnumType(_executor, column.enumType!, dialect);
     }
     if (column.vectorDimensions != null) {
       await ensureVectorExtension();
     }
     await _executor.execute(
-      'ALTER TABLE ${dialect.qualifiedTable(table, schema ?? 'public')} '
-      'ADD COLUMN IF NOT EXISTS ${columnDdl(column, dialect, inlinePrimaryKey: false)}',
+      dialect.addColumnSql(table, column, schema: schema ?? 'public'),
     );
   }
 
   Future<void> dropColumn(String table, String column, {String? schema}) {
     _requireDestructive('drop column "$table"."$column"');
     return _executor.execute(
-      'ALTER TABLE ${dialect.qualifiedTable(table, schema ?? 'public')} '
-      'DROP COLUMN IF EXISTS ${dialect.quote(column)}',
+      dialect.dropColumnSql(table, column, schema: schema ?? 'public'),
     );
   }
 
@@ -142,6 +158,13 @@ final class MigrationContext {
     String? schema,
   }) async {
     _requireDestructive('alter column "$table"."${column.name}"');
+    if (!dialect.supportsAlterColumn) {
+      throw OrmUnsupportedFeature(
+        '${dialect.name} cannot alter column "$table"."${column.name}". '
+        'Add a new column, backfill it, and drop the old one in a handwritten '
+        'migration, or use PostgreSQL.',
+      );
+    }
     if (column.enumType != null) {
       await ensureEnumType(_executor, column.enumType!, dialect);
     }
@@ -194,11 +217,10 @@ final class MigrationContext {
   }) async {
     await ensureVectorExtension();
     await _executor.execute(
-      buildCreateIndexSql(
+      dialect.createVectorIndexSql(
         table: table,
         schema: schema,
         index: index,
-        dialect: dialect,
         dimension: dimensions,
       ),
     );
@@ -207,7 +229,7 @@ final class MigrationContext {
   Future<void> dropIndex(String name, {String? schema}) {
     _requireDestructive('drop index "$name"');
     return _executor.execute(
-      'DROP INDEX IF EXISTS ${dialect.qualifiedIndex(name, schema ?? 'public')}',
+      dialect.dropIndexSql(name, schema: schema ?? 'public'),
     );
   }
 
@@ -236,16 +258,17 @@ final class MigrationContext {
 Future<void> ensureEnumType(
   SqlExecutor executor,
   NativeEnumType type,
-  PostgresDialect dialect, {
+  SqlDdlDialect dialect, {
   bool addMissingValues = false,
 }) async {
+  if (!dialect.supportsNativeEnums) return;
   final exists = await executor.query(
     'SELECT 1 FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace '
     "WHERE n.nspname = \$1 AND t.typname = \$2 AND t.typtype = 'e'",
     [type.schema, type.name],
   );
   if (exists.isEmpty) {
-    await executor.execute(buildCreateEnumTypeSql(type, dialect));
+    await executor.execute(dialect.createEnumTypeSql(type));
     return;
   }
   if (!addMissingValues) return;
@@ -266,21 +289,19 @@ Future<void> ensureEnumType(
   }
 }
 
-String buildCreateEnumTypeSql(NativeEnumType type, PostgresDialect dialect) {
-  final values = type.values.map(_literal).join(', ');
-  return 'CREATE TYPE ${dialect.qualifiedName(type.name, type.schema)} '
-      'AS ENUM ($values)';
-}
+String buildCreateEnumTypeSql(NativeEnumType type, PostgresDialect dialect) =>
+    dialect.createEnumTypeSql(type);
 
 String buildDropEnumTypeSql(NativeEnumType type, PostgresDialect dialect) =>
-    'DROP TYPE IF EXISTS ${dialect.qualifiedName(type.name, type.schema)}';
+    dialect.dropEnumTypeSql(type);
 
 /// Drops [type] only when no remaining column still references it.
 Future<void> dropEnumTypeIfUnused(
   SqlExecutor executor,
   NativeEnumType type,
-  PostgresDialect dialect,
+  SqlDdlDialect dialect,
 ) async {
+  if (!dialect.supportsNativeEnums) return;
   final inUse = await executor.query(
     'SELECT 1 FROM pg_attribute a '
     'JOIN pg_type t ON t.oid = a.atttypid '
@@ -290,7 +311,7 @@ Future<void> dropEnumTypeIfUnused(
     [type.schema, type.name],
   );
   if (inUse.isNotEmpty) return;
-  await executor.execute(buildDropEnumTypeSql(type, dialect));
+  await executor.execute(dialect.dropEnumTypeSql(type));
 }
 
 /// Enables PostgreSQL's pgvector extension, translating driver errors into an
@@ -309,31 +330,6 @@ Future<void> ensureVectorExtensionOn(SqlExecutor executor) async {
   }
 }
 
-const int _maxVectorIndexDimensions = 2000;
-
-void _validateIndexSpec(IndexSpec index, int? dimensions) {
-  if (index.m <= 0) {
-    throw ArgumentError.value(index.m, 'm', 'must be positive');
-  }
-  if (index.efConstruction <= 0) {
-    throw ArgumentError.value(
-      index.efConstruction,
-      'efConstruction',
-      'must be positive',
-    );
-  }
-  if (index.lists <= 0) {
-    throw ArgumentError.value(index.lists, 'lists', 'must be positive');
-  }
-  if (dimensions != null && dimensions > _maxVectorIndexDimensions) {
-    throw ArgumentError(
-      'Vector index "${index.name}" on column "${index.column}" cannot index '
-      '$dimensions dimensions: pgvector supports at most '
-      '$_maxVectorIndexDimensions dimensions with ${index.method.name}.',
-    );
-  }
-}
-
 /// Builds `CREATE INDEX ... USING hnsw|ivfflat` for a pgvector [index].
 String buildCreateIndexSql({
   required String table,
@@ -341,51 +337,21 @@ String buildCreateIndexSql({
   required IndexSpec index,
   required PostgresDialect dialect,
   int? dimension,
-}) {
-  _validateIndexSpec(index, dimension);
-  final using = switch (index.method) {
-    VectorIndexMethod.hnsw => 'hnsw',
-    VectorIndexMethod.ivfflat => 'ivfflat',
-  };
-  final options = switch (index.method) {
-    VectorIndexMethod.hnsw =>
-      'm = ${index.m}, ef_construction = ${index.efConstruction}',
-    VectorIndexMethod.ivfflat => 'lists = ${index.lists}',
-  };
-  return 'CREATE INDEX IF NOT EXISTS ${dialect.quote(dialect.physicalIndexName(index.name))} '
-      'ON ${dialect.qualifiedTable(table, schema ?? 'public')} '
-      'USING $using (${dialect.quote(index.column)} ${index.metric.indexOpclass}) '
-      'WITH ($options)';
-}
+}) => dialect.createVectorIndexSql(
+  table: table,
+  schema: schema,
+  index: index,
+  dimension: dimension,
+);
 
-String buildCreateTableSql(TableSchema table, PostgresDialect dialect) {
-  final inlinePrimaryKey = table.primaryKey.length == 1;
-  final definitions = [
-    for (final column in table.columns)
-      columnDdl(column, dialect, inlinePrimaryKey: inlinePrimaryKey),
-    if (table.primaryKey.length > 1)
-      'PRIMARY KEY (${table.primaryKey.map(dialect.quote).join(', ')})',
-  ];
-  return 'CREATE TABLE IF NOT EXISTS ${dialect.qualifiedTable(table.name, table.schema)} '
-      '(\n  ${definitions.join(',\n  ')}\n)';
-}
+String buildCreateTableSql(TableSchema table, PostgresDialect dialect) =>
+    dialect.createTableSql(table);
 
 String columnDdl(
   ColumnSchema column,
   PostgresDialect dialect, {
   bool inlinePrimaryKey = true,
-}) {
-  final parts = [
-    dialect.quote(column.name),
-    column.sqlType,
-    if (column.autoIncrement) 'GENERATED BY DEFAULT AS IDENTITY',
-    if (column.primaryKey && inlinePrimaryKey) 'PRIMARY KEY',
-    if (!column.nullable) 'NOT NULL',
-    if (column.unique) 'UNIQUE',
-    if (column.defaultValue != null) 'DEFAULT ${_literal(column.defaultValue)}',
-  ];
-  return parts.join(' ');
-}
+}) => dialect.columnDdl(column, inlinePrimaryKey: inlinePrimaryKey);
 
 String _literal(Object? value) {
   if (value == null) return 'NULL';

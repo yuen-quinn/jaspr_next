@@ -1,4 +1,4 @@
-import '../dialect/postgres_dialect.dart';
+import '../dialect/sql_dialect.dart';
 import '../metadata/column_ref.dart';
 import '../metadata/db_table.dart';
 import '../metadata/table_metadata.dart';
@@ -46,7 +46,7 @@ Map<String, String> _joinAliases(List<(String, String?, String)> tables) {
 void _writeJoinTail(
   SelectQuery<dynamic> query,
   SqlWriter writer,
-  PostgresDialect dialect, {
+  SqlDialect dialect, {
   required List<DbTable<dynamic, dynamic, dynamic>> tables,
   required List<String> aliases,
   required List<JoinType> joinTypes,
@@ -70,7 +70,7 @@ void _writeJoinTail(
 
 void _writeJoinWhere(
   SqlWriter writer,
-  PostgresDialect dialect, {
+  SqlDialect dialect, {
   required SelectQuery<dynamic> query,
   required List<DbTable<dynamic, dynamic, dynamic>> tables,
   required List<String> aliases,
@@ -273,7 +273,7 @@ final class Query2<
   }
 
   @override
-  void writeSelectSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeSelectSql(SqlWriter writer, SqlDialect dialect) {
     writeProjectionList(
       writer,
       dialect,
@@ -287,13 +287,13 @@ final class Query2<
   }
 
   @override
-  void writeCountSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeCountSql(SqlWriter writer, SqlDialect dialect) {
     writer.write('SELECT COUNT(*) AS "c"');
     _writeJoinFrom(writer, dialect);
     writeWhereSql(writer, dialect);
   }
 
-  void _writeJoinFrom(SqlWriter writer, PostgresDialect dialect) {
+  void _writeJoinFrom(SqlWriter writer, SqlDialect dialect) {
     writer.write(
       ' FROM ${dialect.qualifiedTable(left.name, left.schema)} AS ${dialect.quote(leftAlias)}'
       ' ${_joinKeyword(joinType)} '
@@ -306,7 +306,7 @@ final class Query2<
   }
 
   @override
-  void writeWhereSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeWhereSql(SqlWriter writer, SqlDialect dialect) {
     final conditions = <void Function(SqlWriter)>[
       if (whereExpr != null) (w) => whereExpr!.writeSql(w),
       if (!includeDeleted && left.hasSoftDelete)
@@ -334,7 +334,7 @@ final class Query2<
   @override
   void writeKeySelectSql(
     SqlWriter writer,
-    PostgresDialect dialect,
+    SqlDialect dialect,
     List<ColumnRef<dynamic>> keyColumns,
   ) {
     writer.write('SELECT ');
@@ -569,7 +569,7 @@ final class Query3<
     ], (v) => (v[0] as A1, v[1] as B1, v[2] as D1, v[3] as E1));
   }
 
-  void _writeFrom(SqlWriter writer, PostgresDialect dialect) {
+  void _writeFrom(SqlWriter writer, SqlDialect dialect) {
     _writeJoinTail(
       this,
       writer,
@@ -585,7 +585,7 @@ final class Query3<
   }
 
   @override
-  void writeSelectSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeSelectSql(SqlWriter writer, SqlDialect dialect) {
     writeProjectionList(
       writer,
       dialect,
@@ -599,14 +599,14 @@ final class Query3<
   }
 
   @override
-  void writeCountSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeCountSql(SqlWriter writer, SqlDialect dialect) {
     writer.write('SELECT COUNT(*) AS "c"');
     _writeFrom(writer, dialect);
     writeWhereSql(writer, dialect);
   }
 
   @override
-  void writeWhereSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeWhereSql(SqlWriter writer, SqlDialect dialect) {
     _writeJoinWhere(
       writer,
       dialect,
@@ -619,7 +619,7 @@ final class Query3<
   @override
   void writeKeySelectSql(
     SqlWriter writer,
-    PostgresDialect dialect,
+    SqlDialect dialect,
     List<ColumnRef<dynamic>> keyColumns,
   ) {
     writer.write('SELECT ');
@@ -842,7 +842,7 @@ final class Query4<
     ], (v) => (v[0] as A1, v[1] as B1, v[2] as D1, v[3] as E1));
   }
 
-  void _writeFrom(SqlWriter writer, PostgresDialect dialect) {
+  void _writeFrom(SqlWriter writer, SqlDialect dialect) {
     _writeJoinTail(
       this,
       writer,
@@ -859,7 +859,7 @@ final class Query4<
   }
 
   @override
-  void writeSelectSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeSelectSql(SqlWriter writer, SqlDialect dialect) {
     writeProjectionList(
       writer,
       dialect,
@@ -873,14 +873,14 @@ final class Query4<
   }
 
   @override
-  void writeCountSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeCountSql(SqlWriter writer, SqlDialect dialect) {
     writer.write('SELECT COUNT(*) AS "c"');
     _writeFrom(writer, dialect);
     writeWhereSql(writer, dialect);
   }
 
   @override
-  void writeWhereSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeWhereSql(SqlWriter writer, SqlDialect dialect) {
     _writeJoinWhere(
       writer,
       dialect,
@@ -893,7 +893,7 @@ final class Query4<
   @override
   void writeKeySelectSql(
     SqlWriter writer,
-    PostgresDialect dialect,
+    SqlDialect dialect,
     List<ColumnRef<dynamic>> keyColumns,
   ) {
     writer.write('SELECT ');

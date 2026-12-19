@@ -28,6 +28,7 @@ export 'package:jaspr_next/server.dart'
         revalidateTag;
 
 export 'src/runtime/config.dart';
+export 'src/runtime/database.dart';
 export 'src/runtime/errors.dart';
 export 'src/runtime/orm.dart';
 export 'src/runtime/session.dart';
@@ -72,6 +73,10 @@ HttpException? mapOrmErrorToHttp(Object error) {
     OrmExtensionUnavailable() => const HttpException(
       500,
       'A required database extension is not available.',
+    ),
+    OrmUnsupportedFeature() => const HttpException(
+      500,
+      'The configured database does not support this operation.',
     ),
     OrmReadOnlyError() => const HttpException(
       503,

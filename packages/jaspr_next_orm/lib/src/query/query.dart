@@ -1,4 +1,4 @@
-import '../dialect/postgres_dialect.dart';
+import '../dialect/sql_dialect.dart';
 import '../metadata/db_table.dart';
 import '../metadata/relation.dart';
 import '../runtime/session.dart';
@@ -174,7 +174,7 @@ final class Query<R, C extends DbTable<dynamic, dynamic, Cols>, Cols>
   String get rootAlias => _alias;
 
   @override
-  void writeSelectSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeSelectSql(SqlWriter writer, SqlDialect dialect) {
     writeProjectionList(
       writer,
       dialect,
@@ -190,7 +190,7 @@ final class Query<R, C extends DbTable<dynamic, dynamic, Cols>, Cols>
   }
 
   @override
-  void writeCountSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeCountSql(SqlWriter writer, SqlDialect dialect) {
     writer.write('SELECT COUNT(*) AS "c"');
     writer.write(
       ' FROM ${dialect.qualifiedTable(table.name, table.schema)} AS ${dialect.quote(_alias)}',
@@ -199,7 +199,7 @@ final class Query<R, C extends DbTable<dynamic, dynamic, Cols>, Cols>
   }
 
   @override
-  void writeWhereSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeWhereSql(SqlWriter writer, SqlDialect dialect) {
     final conditions = <void Function(SqlWriter)>[
       if (whereExpr != null) (w) => whereExpr!.writeSql(w),
       if (table.hasSoftDelete && !includeDeleted && !hardDeleteMode)
@@ -265,7 +265,7 @@ final class DynamicQuery extends SelectQuery<dynamic> {
   Map<String, String> get tableAliases => {table.name: rootAlias};
 
   @override
-  void writeSelectSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeSelectSql(SqlWriter writer, SqlDialect dialect) {
     writeProjectionList(
       writer,
       dialect,
@@ -281,7 +281,7 @@ final class DynamicQuery extends SelectQuery<dynamic> {
   }
 
   @override
-  void writeCountSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeCountSql(SqlWriter writer, SqlDialect dialect) {
     writer.write('SELECT COUNT(*) AS "c"');
     writer.write(
       ' FROM ${dialect.qualifiedTable(table.name, table.schema)} AS ${dialect.quote(rootAlias)}',
@@ -290,7 +290,7 @@ final class DynamicQuery extends SelectQuery<dynamic> {
   }
 
   @override
-  void writeWhereSql(SqlWriter writer, PostgresDialect dialect) {
+  void writeWhereSql(SqlWriter writer, SqlDialect dialect) {
     writeWhereClause(writer, [
       if (whereExpr != null) (w) => whereExpr!.writeSql(w),
       if (table.hasSoftDelete && !includeDeleted)

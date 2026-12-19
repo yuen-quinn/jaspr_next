@@ -44,7 +44,7 @@ jaspr_next 是一个面向 Dart + [Jaspr](https://pub.dev/packages/jaspr)（`jas
 - Dart SDK：运行时与模板使用最新 Jaspr 0.24 体系，要求 **Dart 3.13+**（`sdk: ^3.13.0`）。
 - 框架依赖 `jaspr_riverpod: ^0.5.0-beta-1`；脚手架依赖 `jaspr: ^0.24.0-beta.3`，需要自定义 provider 时再显式添加 `jaspr_riverpod`。
 - Tailwind 构建直接调用系统 PATH 中存在独立的 `tailwindcss` CLI（不再依赖 `jaspr_tailwind` builder）。
-- ORM 需要 PostgreSQL。
+- ORM 支持 PostgreSQL 与 SQLite；PostgreSQL 集成测试需要本地/CI 的 PostgreSQL。
 
 ---
 
@@ -872,7 +872,7 @@ normalize -> redirect/rewrite rules -> middleware (matcher, next/rewrite/redirec
 
 ## 20. ORM（jaspr_next_orm）
 
-`jaspr_next_orm` 是面向 jaspr_next 的类型安全 PostgreSQL ORM：**应用代码不写 SQL**。当前覆盖 M1–M5 + M6 核心能力，详见 `packages/jaspr_next_orm/README.md` 与 `docs/jaspr_next_orm_design.md`。
+`jaspr_next_orm` 是面向 jaspr_next 的类型安全 PostgreSQL / SQLite ORM：**应用代码不写 SQL**。当前覆盖 M1–M5 + M6 核心能力，详见 `packages/jaspr_next_orm/README.md` 与 `docs/jaspr_next_orm_design.md`。
 
 ### 20.1 实体与代码生成
 
@@ -975,9 +975,22 @@ final orm = Orm(
 await orm.open();
 await orm.sync(); // 仅开发环境（要求 OrmConfig.debug 为 true）
 
+// SQLite（文件库默认 WAL；测试可用 SqliteDatabase.memory()）
+final sqliteOrm = Orm(
+  OrmConfig(
+    database: SqliteDatabase('var/app.db'),
+    tables: [Users, Posts],
+    debug: true,
+  ),
+);
+await sqliteOrm.open();
+await sqliteOrm.sync();
+
 // 表前缀：实际表名/索引名变为 app_users、app_users_embedding_idx 等
 // OrmConfig(..., tablePrefix: 'app_')
 ```
+
+SQLite 支持 CRUD、join、聚合、子查询、窗口、投影、批量插入、upsert、乐观锁、软删除、分页、关系与迁移；不支持 pgvector、range、`FOR UPDATE`、`EXPLAIN ANALYZE`、`ALTER COLUMN TYPE` 和非 `public`/`main` schema（`open()` 时抛 `OrmUnsupportedFeature`）。数组存 JSON 文本，`inet` 存文本，`timestamptz`/`date` 存 UTC epoch 毫秒，native enum 存 `TEXT + CHECK`。
 
 配置 `OrmConfig(tablePrefix: 'app_')` 后：
 
@@ -1023,7 +1036,7 @@ await orm.run((db) async {
 - 乐观锁：`expectVersion(version)` 配合 `@Version`
 - 游标分页：`cursorPage(limit: 20, after: page.nextCursor)`（仅主键游标）
 - 组合主键：多个 `@Id(strategy: IdStrategy.assigned)`，`findByPk((orderId: 7, lineNo: 1))`
-- PG 类型：`textArray`、`inet`、`int4Range`、枚举（默认按名称存 `text`，`@Enumerated(EnumType.native)` 使用 PostgreSQL 原生 enum 类型）等
+- 类型：`textArray`、`inet`、`int4Range`、枚举（默认按名称存 `text`，`@Enumerated(EnumType.native)` 在 PostgreSQL 使用原生 enum，在 SQLite 使用 `TEXT + CHECK`）等。SQLite 下 `int4Range`/`tstzRange`/`vector` 会在 `open()` 时被拒绝。
 - 诊断：`q.toSqlWithParams(session: ctx.db)`（隐藏列参数显示为 `***`）、`await q.explain(session: ctx.db)`
 
 示例：
@@ -1128,26 +1141,27 @@ jaspr_next db reset --force
 ```
 
 - 生成的迁移使用类型化 DSL（`ctx.createTable`、`ctx.addColumn` 等）；数据迁移可使用 `ctx.query(Users).where(...).update(...)`。
-- 迁移通过 PostgreSQL advisory lock 串行化，校验已应用历史的 checksum。
+- 迁移通过 PostgreSQL advisory lock（SQLite 使用数据库旁的 `.migrate.lock` 文件锁）串行化，并校验已应用历史的 checksum。
 - 破坏性 DDL（`dropTable` / `dropColumn` / `alterColumn` / `dropIndex`）需要 `--allow-destructive`。
 - `orm.sync()` 仍是开发辅助，仅当 `OrmConfig.debug` 为 true 时可用。
 
 ### 20.7 ORM 测试
 
-需要 PostgreSQL：
+PostgreSQL 集成测试需要 `TEST_DATABASE_URL`；SQLite 测试使用内存库/临时文件，可单独运行：
 
 ```bash
 cd examples/orm_basic
 dart pub get
 dart run build_runner build
 TEST_DATABASE_URL='postgresql://postgres@127.0.0.1:5432/orm_test' dart test
+dart test test/sqlite   # 无需 PostgreSQL
 ```
 
 本地 M1 夹具使用 `127.0.0.1:55432/nj_orm_test`。
 
 ### 20.8 0.1 有意不包含
 
-CTE / 集合操作、四表以上连接、JSONB 路径/数组/全文谓词、自定义 `Codec` / `@JsonColumn` / `@Uuid` 注解、通用索引/约束注解（仅提供 pgvector 的 `@VectorIndex`）、`update/delete ... returning`、多列 keyset 游标。`cursorPage` 仅支持主键游标；连接支持 2–4 张表。向量功能当前只支持 pgvector 的 `vector(n)`（`halfvec` / `sparsevec` / `bit` 暂未覆盖）。
+CTE / 集合操作、四表以上连接、JSONB 路径/数组/全文谓词、自定义 `Codec` / `@JsonColumn` / `@Uuid` 注解、通用索引/约束注解（仅提供 pgvector 的 `@VectorIndex`）、`update/delete ... returning`、多列 keyset 游标。`cursorPage` 仅支持主键游标；连接支持 2–4 张表。向量功能当前只支持 PostgreSQL 的 pgvector `vector(n)`（`halfvec` / `sparsevec` / `bit` 暂未覆盖）。SQLite 不支持 pgvector、range、`FOR UPDATE`、`EXPLAIN ANALYZE`、`ALTER COLUMN TYPE` 与非 `public`/`main` schema；SQLite 的 `ALTER TABLE ADD COLUMN` 也不能添加 `UNIQUE`/主键列。
 
 ---
 

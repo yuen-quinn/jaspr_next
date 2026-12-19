@@ -1,4 +1,4 @@
-import '../dialect/postgres_dialect.dart';
+import '../dialect/sql_dialect.dart';
 import '../metadata/column_ref.dart';
 import '../metadata/table_metadata.dart';
 import 'expression.dart';
@@ -20,7 +20,7 @@ void writeWhereClause(
 /// Adds the soft-delete predicate for [table] using [alias].
 void writeSoftDeleteCondition(
   SqlWriter writer,
-  PostgresDialect dialect,
+  SqlDialect dialect,
   TableMetadata table,
   String alias, {
   required bool includeDeleted,
@@ -36,7 +36,7 @@ void writeSoftDeleteCondition(
 /// Writes the SELECT projection list for entity or expression queries.
 void writeProjectionList(
   SqlWriter writer,
-  PostgresDialect dialect, {
+  SqlDialect dialect, {
   required List<ColumnRef<dynamic>> entityColumns,
   required List<Expr<dynamic>>? projections,
   bool distinct = false,

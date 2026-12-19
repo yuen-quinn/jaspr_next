@@ -67,10 +67,7 @@ void main() {
       expect(type.sqlName, 'vector(3)');
       expect(type.vectorDimension, 3);
       expect(type.encode(Vector([1, 2, 3])), '[1.0,2.0,3.0]');
-      expect(
-        () => type.encode(Vector([1, 2])),
-        throwsArgumentError,
-      );
+      expect(() => type.encode(Vector([1, 2])), throwsArgumentError);
       expect(type.decode('[1,2,3]'), Vector([1, 2, 3]));
       expect(() => SqlType.vector(0), throwsArgumentError);
     });

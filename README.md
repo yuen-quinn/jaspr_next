@@ -94,7 +94,7 @@ copying assets. Client source maps are emitted next to the bundle.
 ## Verification
 
 ```bash
-# All packages + example tests (PostgreSQL required for examples/blog)
+# All packages + example tests (PostgreSQL required for examples/blog and orm_basic)
 ./tool/verify.sh
 
 # Or individually:
@@ -102,8 +102,10 @@ copying assets. Client source maps are emitted next to the bundle.
 (cd packages/jaspr_next_env && dart test)
 (cd packages/jaspr_next && dart test)       # 110 tests
 (cd packages/jaspr_next_cli && dart test)   # 18 tests
-(cd packages/jaspr_next_orm && dart test)   # 6 tests
+(cd packages/jaspr_next_orm && dart test)   # 21 tests
 (cd examples/blog && dart test)             # 45 end-to-end tests
+(cd examples/orm_basic && dart test)        # PostgreSQL + SQLite integration tests
+(cd examples/orm_basic && dart test test/sqlite)  # SQLite only
 ```
 
 `packages/jaspr_next/tool/benchmark.dart` provides an in-process handler benchmark

@@ -1,22 +1,13 @@
 import 'package:postgres/postgres.dart';
 
-import '../runtime/config.dart';
+import '../runtime/database.dart';
 import '../runtime/errors.dart';
+import 'database_driver.dart';
+import 'sql_executor.dart';
 
-/// A small interface over a pooled connection and a transaction connection.
-abstract interface class SqlExecutor {
-  Future<List<Map<String, Object?>>> query(
-    String sql, [
-    List<Object?> parameters = const [],
-    List<Type?>? parameterTypes,
-  ]);
+export 'sql_executor.dart';
 
-  Future<int> execute(
-    String sql, [
-    List<Object?> parameters = const [],
-    List<Type?>? parameterTypes,
-  ]);
-}
+const int _migrationLockKey = 0x6e6a5f6f726d;
 
 abstract class _PgExecutor implements SqlExecutor {
   Future<Result> run(
@@ -59,7 +50,7 @@ abstract class _PgExecutor implements SqlExecutor {
 }
 
 /// PostgreSQL driver backed by `package:postgres`'s pool.
-final class PostgresDriver extends _PgExecutor {
+final class PostgresDriver extends _PgExecutor implements DatabaseDriver {
   PostgresDriver(this.database);
   final PostgresDatabase database;
   Pool<dynamic>? _pool;
@@ -75,6 +66,7 @@ final class PostgresDriver extends _PgExecutor {
     bool ignoreRows = false,
   }) => pool.execute(sql, parameters: parameters, ignoreRows: ignoreRows);
 
+  @override
   Future<void> open() async {
     if (_pool != null) return;
     final created = Pool.withUrl(database.url);
@@ -88,6 +80,7 @@ final class PostgresDriver extends _PgExecutor {
     }
   }
 
+  @override
   Future<void> close() async {
     final current = _pool;
     _pool = null;
@@ -106,6 +99,7 @@ final class PostgresDriver extends _PgExecutor {
     }
   });
 
+  @override
   Future<T> transaction<T>(
     Future<T> Function(SqlExecutor tx) action, {
     Isolation? isolation,
@@ -133,10 +127,25 @@ final class PostgresDriver extends _PgExecutor {
       rethrow;
     }
   }
+
+  @override
+  Future<T> withMigrationLock<T>(
+    Future<T> Function(SqlTransactionExecutor conn) body,
+  ) => withConnection((conn) async {
+    await conn.execute('SELECT pg_advisory_lock($_migrationLockKey)');
+    try {
+      return await body(conn);
+    } finally {
+      try {
+        await conn.execute('SELECT pg_advisory_unlock($_migrationLockKey)');
+      } catch (_) {}
+    }
+  });
 }
 
 /// A single pooled connection, usable for advisory locks and transactions.
-final class PostgresConnection extends _PgExecutor {
+final class PostgresConnection extends _PgExecutor
+    implements SqlTransactionExecutor {
   PostgresConnection(this.connection);
   final Connection connection;
 
@@ -147,6 +156,7 @@ final class PostgresConnection extends _PgExecutor {
     bool ignoreRows = false,
   }) => connection.execute(sql, parameters: parameters, ignoreRows: ignoreRows);
 
+  @override
   Future<T> transaction<T>(Future<T> Function(SqlExecutor tx) action) async {
     try {
       return await connection.runTx(

@@ -1,6 +1,6 @@
 # jaspr_next_orm
 
-Type-safe PostgreSQL ORM for jaspr_next. **Application code never writes SQL.**
+Type-safe PostgreSQL and SQLite ORM for jaspr_next. **Application code never writes SQL.**
 
 Current slice: **M1–M5 + M6 core**:
 
@@ -9,19 +9,20 @@ Current slice: **M1–M5 + M6 core**:
 - joined `UPDATE` / `DELETE` targeting the root table (join filters, soft delete, optimistic lock)
 - `IN` subqueries, correlated `EXISTS`
 - window functions (`rowNumber`, `rank`, `lag`...)
-- `FOR UPDATE / FOR SHARE`
+- `FOR UPDATE / FOR SHARE` (PostgreSQL)
 - typed projections (`select`, `select2`, `select3`, `select4`)
 - batch insert, upsert, optimistic locking, cursor and offset pagination
 - jaspr_next `ctx.db`, `ctx.db.transaction` (isolation / read-only / savepoints / retry),
   `ctx.db.cachedFor`, `cacheTags` invalidation after commit, `orm.configure`, `orm.serveWithOrm`
 - ORM-to-HTTP error mapping (`mapOrmErrorToHttp`) for API routes, actions and pages
-- composite primary keys, PG arrays / `inet` / ranges, enums (text and native PostgreSQL enum types)
-- pgvector: `Vector` columns (`vector(n)`), distance expressions and ordering, HNSW/IVFFlat
-  `@VectorIndex`, automatic extension management and schema/migration diffing
+- composite primary keys, arrays / `inet` / ranges, enums (text and native PostgreSQL enum types;
+  SQLite stores arrays as JSON text, `inet` as text, and native enums as text + CHECK)
+- pgvector (PostgreSQL only): `Vector` columns (`vector(n)`), distance expressions and ordering,
+  HNSW/IVFFlat `@VectorIndex`, automatic extension management and schema/migration diffing
 - relations: `@ManyToOne`, `@OneToMany`, `@OneToOne`, `@ManyToMany`; nested/filtered `include`,
   generated lazy loaders (`loadPosts()` / `loadAuthor()` ...), cascade save (`save(entity, cascade: true)`),
   and relation graph predicates (`any` / `none` / `every`)
-- migrations: schema snapshot diff, generated Dart migrations, advisory-locked runner,
+- migrations: schema snapshot diff, generated Dart migrations, cross-process locked runner,
   checksum verification, destructive-operation guard, rollback, typed data migrations,
   `jaspr_next db` CLI
 - diagnostics: `toSqlWithParams()` (hidden values redacted), `explain()`
@@ -38,9 +39,9 @@ are not included yet).
 
 | Path | Purpose |
 | --- | --- |
-| `packages/jaspr_next_orm` | Runtime: annotations, metadata, query DSL, PostgreSQL driver, sessions |
+| `packages/jaspr_next_orm` | Runtime: annotations, metadata, query DSL, PostgreSQL/SQLite drivers, sessions |
 | `packages/jaspr_next_orm_codegen` | `build_runner` generator (`@Table` → table/columns/insert/patch/JSON) |
-| `examples/orm_basic` | M1 fixture + PostgreSQL integration tests |
+| `examples/orm_basic` | M1 fixture + PostgreSQL and SQLite integration tests |
 
 ## Entity
 
@@ -132,6 +133,53 @@ await orm.run((db) async {
 jaspr_next app, the integration layer will wrap each request with the same
 mechanism so `Users.where(...)` resolves the current request session
 automatically.
+
+### SQLite
+
+```dart
+final orm = Orm(
+  OrmConfig(
+    database: SqliteDatabase('var/app.db'), // or SqliteDatabase.memory()
+    tables: [Users, Posts],
+    snowflake: const SnowflakeConfig(nodeId: 1), // only needed for Snowflake ids
+    debug: true,
+  ),
+);
+await orm.open(); // WAL, busy_timeout, foreign_keys, case_sensitive_like
+await orm.sync(); // development only
+```
+
+SQLite is a first-class second dialect: single-table CRUD, joins, aggregates,
+subqueries, window functions, projections, batch insert, upsert, optimistic
+locking, soft delete, pagination, relations and migrations all work. SQLite
+requires 3.39 or newer (`package:sqlite3` bundles a current SQLite).
+
+| Feature | SQLite |
+| --- | --- |
+| CRUD, joins, aggregates, subqueries, windows, CTE-free projections | ✅ |
+| Relations (`include`, lazy loading, cascade save) | ✅ |
+| `insertAll`, `upsert`, `RETURNING`, optimistic lock, soft delete, pagination | ✅ |
+| Migrations (`createTable`, `addColumn`, `dropColumn`, migrate/status/rollback) | ✅ |
+| `alterColumn` (type/nullability change) | ❌ use add + backfill + drop |
+| pgvector columns / indexes | ❌ PostgreSQL only |
+| Range types (`int4range`, `tstzrange`) | ❌ PostgreSQL only |
+| `FOR UPDATE` / `FOR SHARE` | ❌ |
+| `EXPLAIN ANALYZE` | ❌ `explain()` uses `EXPLAIN QUERY PLAN` |
+| Non-`public`/`main` schemas | ❌ |
+
+Storage mapping: `bigint`/`integer`/`boolean`/`timestamptz`/`date` → `INTEGER`,
+`double precision` → `REAL`, `numeric` → `NUMERIC`, `bytea` → `BLOB`, `text`/
+`varchar`/`uuid`/`inet`/`jsonb`/arrays → `TEXT`. Dates are stored as UTC epoch
+milliseconds. `varchar(n)` gets a `CHECK (length(...) <= n)`; native enums become
+`TEXT` with a `CHECK (col IN (...))`. SQLite `LIKE` is made case-sensitive to
+match PostgreSQL, and `ilike` uses `LOWER()` (ASCII-only; install an ICU build
+for full Unicode case folding).
+
+Transactions use one connection and are serialized. File databases use WAL and
+a sidecar `.migrate.lock` for cross-process migration coordination. Keep
+transactions short: long writes block other queries. `package:sqlite3` is a
+synchronous API, so a long-running query blocks the Dart event loop; run heavy
+analytics on PostgreSQL or in a separate isolate.
 
 ### Table prefix
 
@@ -302,7 +350,7 @@ final page = PageModule(
 );
 ```
 
-## Composite keys and PostgreSQL types
+## Composite keys and database types
 
 ```dart
 @Table('order_items')
@@ -322,13 +370,13 @@ final item = await OrderItems.findByPk((orderId: 7, lineNo: 1));
 
 ```dart
 @Column(type: ColumnType.textArray)
-final List<String> tags;          // text[]
+final List<String> tags;          // PostgreSQL text[]; SQLite JSON text
 
 @Column(type: ColumnType.inet)
-final String ip;                  // inet, read as host(ip)
+final String ip;                  // PostgreSQL inet (host(ip)); SQLite text
 
 @Column(type: ColumnType.int4Range)
-final Range<int> span;            // IntRange
+final Range<int> span;            // PostgreSQL only
 
 @Column()
 final Role role;                  // enum stored by name (text)
@@ -471,20 +519,30 @@ jaspr_next db reset --force
 
 Generated migrations use the typed DSL (`ctx.createTable`, `ctx.addColumn`, ...);
 data migrations can use `ctx.query(Users).where(...).update(...)`.
-Migrations are serialized with a PostgreSQL advisory lock, checksum-verified
-against applied history, and destructive DDL (`dropTable`/`dropColumn`/
-`alterColumn`) requires `--allow-destructive`. `orm.sync()` remains a
-development helper and throws unless `OrmConfig.debug` is true.
+Migrations are serialized with a PostgreSQL advisory lock (or a sidecar file
+lock on SQLite), checksum-verified against applied history, and destructive DDL
+(`dropTable`/`dropColumn`/`alterColumn`) requires `--allow-destructive`.
+SQLite cannot change a column's type or nullability in place; `alterColumn`
+reports an actionable error there. `orm.sync()` remains a development helper and
+throws unless `OrmConfig.debug` is true.
 
 ## Tests
 
-Requires PostgreSQL:
+Unit tests need no database:
+
+```bash
+cd packages/jaspr_next_orm
+dart test
+```
+
+Integration tests use PostgreSQL (fixture) and SQLite (in-memory):
 
 ```bash
 cd examples/orm_basic
 dart pub get
 dart run build_runner build
 TEST_DATABASE_URL='postgresql://postgres@127.0.0.1:5432/orm_test' dart test
+dart test test/sqlite   # SQLite only, no PostgreSQL required
 ```
 
 The local M1 fixture uses `127.0.0.1:55432/nj_orm_test`.

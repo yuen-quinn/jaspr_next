@@ -1,6 +1,7 @@
 import 'package:postgres/postgres.dart' show Type;
 
-import '../dialect/postgres_dialect.dart';
+import '../dialect/identifier.dart';
+import '../dialect/sql_dialect.dart';
 
 /// SQL expression tree. Values are never interpolated into SQL strings.
 abstract interface class Expr<T> {
@@ -29,9 +30,9 @@ final class SqlWriter {
   SqlWriter({
     required this.quote,
     required this.placeholder,
+    required this.dialect,
     this.rootAlias,
     this.tableAliases = const {},
-    this.dialect = const PostgresDialect(),
   }) : _parent = null;
 
   SqlWriter.fork(SqlWriter parent, {Map<String, String>? tableAliases})
@@ -46,7 +47,7 @@ final class SqlWriter {
   final String Function(int index) placeholder;
   final String? rootAlias;
   final Map<String, String> tableAliases;
-  final PostgresDialect dialect;
+  final SqlDialect dialect;
   final SqlWriter? _parent;
 
   String? aliasFor(String tableName) => tableAliases[tableName];
@@ -138,12 +139,8 @@ final class ValueExpr<T> extends BaseExpr<T> {
 }
 
 /// Escapes a SQL identifier for PostgreSQL.
-String quotePostgresIdentifier(String identifier) {
-  if (identifier.contains('"')) {
-    throw ArgumentError.value(identifier, 'identifier', 'contains a quote');
-  }
-  return '"$identifier"';
-}
+String quotePostgresIdentifier(String identifier) =>
+    quoteSqlIdentifier(identifier);
 
 Expr<bool> _binaryBool(Expr<bool> left, String op, Expr<bool> right) =>
     _RawExpr((w) {

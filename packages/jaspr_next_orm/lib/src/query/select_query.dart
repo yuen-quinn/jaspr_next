@@ -1,4 +1,5 @@
 import '../metadata/relation.dart';
+import '../runtime/errors.dart';
 import '../runtime/session.dart';
 import 'expression.dart';
 import 'query_spec.dart';
@@ -132,6 +133,12 @@ abstract class SelectQuery<R> implements QuerySpec<R> {
     if (limitCount != null) writer.write(' LIMIT $limitCount');
     if (offsetCount != null) writer.write(' OFFSET $offsetCount');
     if (lockMode != null) {
+      if (!writer.dialect.supportsRowLocks) {
+        throw OrmUnsupportedFeature(
+          '${writer.dialect.name} does not support SELECT ... '
+          'FOR UPDATE/SHARE.',
+        );
+      }
       writer.write(
         lockMode == LockMode.forUpdate ? ' FOR UPDATE' : ' FOR SHARE',
       );

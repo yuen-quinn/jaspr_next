@@ -170,8 +170,7 @@ Vector _decodeBinary(Uint8List bytes) {
     );
   }
   return Vector([
-    for (var i = 0; i < dimension; i++)
-      data.getFloat32(4 + i * 4, Endian.big),
+    for (var i = 0; i < dimension; i++) data.getFloat32(4 + i * 4, Endian.big),
   ]);
 }
 

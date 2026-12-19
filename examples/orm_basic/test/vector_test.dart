@@ -64,10 +64,7 @@ void main() {
     final defs = {for (final row in indexes) row['indexname']: row['indexdef']};
     expect(defs['documents_embedding_idx'], contains('USING hnsw'));
     expect(defs['documents_embedding_idx'], contains('vector_cosine_ops'));
-    expect(
-      defs['documents_secondary_ivfflat_idx'],
-      contains('USING ivfflat'),
-    );
+    expect(defs['documents_secondary_ivfflat_idx'], contains('USING ivfflat'));
   });
 
   test('vector columns round-trip through insert, select, patch and JSON', () {
@@ -148,7 +145,9 @@ void main() {
 
       final nearest = await Documents.all()
           .orderBy(
-            (d) => d.embedding.distanceTo(query, metric: VectorMetric.cosine).asc(),
+            (d) => d.embedding
+                .distanceTo(query, metric: VectorMetric.cosine)
+                .asc(),
           )
           .limit(2)
           .toList();
@@ -178,94 +177,110 @@ void main() {
     });
   });
 
-  test('schema snapshot preserves vector metadata and generated migrations', () async {
-    final schema = TableSchema.fromMetadata(Documents);
-    expect(schema.requiresVectorExtension, isTrue);
-    expect(
-      schema.columns.firstWhere((c) => c.name == 'embedding').vectorDimensions,
-      3,
-    );
-    expect(schema.indexes.map((i) => i.name), [
-      'documents_embedding_idx',
-      'documents_secondary_ivfflat_idx',
-    ]);
-    final roundTripped = TableSchema.fromJson(schema.toJson());
-    expect(roundTripped.indexes, schema.indexes);
-    expect(
-      roundTripped.columns.firstWhere((c) => c.name == 'secondary').vectorDimensions,
-      2,
-    );
+  test(
+    'schema snapshot preserves vector metadata and generated migrations',
+    () async {
+      final schema = TableSchema.fromMetadata(Documents);
+      expect(schema.requiresVectorExtension, isTrue);
+      expect(
+        schema.columns
+            .firstWhere((c) => c.name == 'embedding')
+            .vectorDimensions,
+        3,
+      );
+      expect(schema.indexes.map((i) => i.name), [
+        'documents_embedding_idx',
+        'documents_secondary_ivfflat_idx',
+      ]);
+      final roundTripped = TableSchema.fromJson(schema.toJson());
+      expect(roundTripped.indexes, schema.indexes);
+      expect(
+        roundTripped.columns
+            .firstWhere((c) => c.name == 'secondary')
+            .vectorDimensions,
+        2,
+      );
 
-    final temp = await Directory.systemTemp.createTemp('nj_orm_vector_');
-    addTearDown(() => temp.delete(recursive: true));
-    final path = await orm.generateMigrations(
-      outDir: '${temp.path}/migrations',
-      snapshotFile: '${temp.path}/schema.json',
-    );
-    expect(path, isNotNull);
-    final source = await File(path!).readAsString();
-    expect(source, contains('ctx.ensureVectorExtension()'));
-    expect(source, contains('documents_embedding_idx'));
-    expect(source, contains('vector(3)'));
-  });
+      final temp = await Directory.systemTemp.createTemp('nj_orm_vector_');
+      addTearDown(() => temp.delete(recursive: true));
+      final path = await orm.generateMigrations(
+        outDir: '${temp.path}/migrations',
+        snapshotFile: '${temp.path}/schema.json',
+      );
+      expect(path, isNotNull);
+      final source = await File(path!).readAsString();
+      expect(source, contains('ctx.ensureVectorExtension()'));
+      expect(source, contains('documents_embedding_idx'));
+      expect(source, contains('vector(3)'));
+    },
+  );
 
-  test('migration DSL creates indexes, rejects dimension changes and sync repairs', () async {
-    final ctx = MigrationContext.internalWithOptions(
-      orm.driver,
-      allowDestructive: true,
-    );
-    await ctx.dropIndex('documents_embedding_idx', schema: 'public');
-    final afterDrop = await orm.driver.query(
-      r'SELECT 1 FROM pg_indexes WHERE indexname = $1',
-      ['documents_embedding_idx'],
-    );
-    expect(afterDrop, isEmpty);
+  test(
+    'migration DSL creates indexes, rejects dimension changes and sync repairs',
+    () async {
+      final ctx = MigrationContext.internalWithOptions(
+        orm.driver,
+        allowDestructive: true,
+      );
+      await ctx.dropIndex('documents_embedding_idx', schema: 'public');
+      final afterDrop = await orm.driver.query(
+        r'SELECT 1 FROM pg_indexes WHERE indexname = $1',
+        ['documents_embedding_idx'],
+      );
+      expect(afterDrop, isEmpty);
 
-    await orm.sync();
-    final afterSync = await orm.driver.query(
-      r'SELECT 1 FROM pg_indexes WHERE indexname = $1',
-      ['documents_embedding_idx'],
-    );
-    expect(afterSync, hasLength(1));
+      await orm.sync();
+      final afterSync = await orm.driver.query(
+        r'SELECT 1 FROM pg_indexes WHERE indexname = $1',
+        ['documents_embedding_idx'],
+      );
+      expect(afterSync, hasLength(1));
 
-    await expectLater(
-      ctx.alterColumn(
-        'documents',
-        const ColumnSchema(name: 'embedding', sqlType: 'vector(4)'),
-        schema: 'public',
-      ),
-      throwsA(
-        isA<StateError>().having(
-          (error) => error.message,
-          'message',
-          contains('cannot cast between vector dimensions'),
+      await expectLater(
+        ctx.alterColumn(
+          'documents',
+          const ColumnSchema(name: 'embedding', sqlType: 'vector(4)'),
+          schema: 'public',
         ),
-      ),
-    );
-  });
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('cannot cast between vector dimensions'),
+          ),
+        ),
+      );
+    },
+  );
 
-  test('migration DSL createTable enables vector and creates indexes', () async {
-    await orm.driver.execute(
-      'DROP TABLE IF EXISTS "public"."documents" CASCADE',
-    );
-    final schema = TableSchema.fromMetadata(Documents);
-    final ctx = MigrationContext.internalWithOptions(orm.driver);
-    await ctx.createTable(schema);
-    final inserted = await orm.run(
-      (db) => Documents.insert(
-        DocumentInsert(title: 'migrated', embedding: Vector([1, 0, 0])),
-      ),
-    );
-    expect(inserted.embedding, Vector([1, 0, 0]));
-    final indexes = await orm.driver.query(
-      'SELECT indexname FROM pg_indexes '
-      "WHERE schemaname = 'public' AND tablename = 'documents'",
-    );
-    expect(
-      indexes.map((row) => row['indexname']),
-      containsAll(['documents_embedding_idx', 'documents_secondary_ivfflat_idx']),
-    );
-  });
+  test(
+    'migration DSL createTable enables vector and creates indexes',
+    () async {
+      await orm.driver.execute(
+        'DROP TABLE IF EXISTS "public"."documents" CASCADE',
+      );
+      final schema = TableSchema.fromMetadata(Documents);
+      final ctx = MigrationContext.internalWithOptions(orm.driver);
+      await ctx.createTable(schema);
+      final inserted = await orm.run(
+        (db) => Documents.insert(
+          DocumentInsert(title: 'migrated', embedding: Vector([1, 0, 0])),
+        ),
+      );
+      expect(inserted.embedding, Vector([1, 0, 0]));
+      final indexes = await orm.driver.query(
+        'SELECT indexname FROM pg_indexes '
+        "WHERE schemaname = 'public' AND tablename = 'documents'",
+      );
+      expect(
+        indexes.map((row) => row['indexname']),
+        containsAll([
+          'documents_embedding_idx',
+          'documents_secondary_ivfflat_idx',
+        ]),
+      );
+    },
+  );
 
   test('vector search tuning is transaction-local', () async {
     await expectLater(
@@ -323,10 +338,7 @@ void main() {
     expect(addedSource, contains('ctx.createIndex(IndexSpec.fromJson('));
     expect(addedSource, contains("table: 'documents', schema: 'public'"));
     expect(addedSource, contains('dimensions: 3'));
-    expect(
-      addedSource,
-      contains("ctx.dropIndex('documents_embedding_l2_idx'"),
-    );
+    expect(addedSource, contains("ctx.dropIndex('documents_embedding_l2_idx'"));
 
     final removedFile = await orm.generateMigrations(
       outDir: outDir,
@@ -337,10 +349,7 @@ void main() {
       removedSource,
       contains("ctx.dropIndex('documents_embedding_l2_idx'"),
     );
-    expect(
-      removedSource,
-      contains('ctx.createIndex(IndexSpec.fromJson('),
-    );
+    expect(removedSource, contains('ctx.createIndex(IndexSpec.fromJson('));
   });
 }
 

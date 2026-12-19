@@ -1,5 +1,5 @@
 name: jaspr_next_orm
-description: Type-safe PostgreSQL ORM for jaspr_next. No SQL in application code.
+description: Type-safe PostgreSQL and SQLite ORM for jaspr_next. No SQL in application code.
 version: 0.1.0-dev.1
 publish_to: none
 
@@ -13,6 +13,7 @@ dependencies:
   path: ^1.9.0
   postgres: ^3.7.0
   shelf: ^1.4.0
+  sqlite3: ^3.9.3
   uuid: ^4.5.0
   jaspr_next:
     path: ../jaspr_next

@@ -36,14 +36,10 @@ final class ColumnRef<T> extends BaseExpr<T> {
   @override
   void writeSql(SqlWriter writer) {
     final qualifier = alias ?? writer.aliasFor(tableName) ?? writer.rootAlias;
-    final isInet = identical(sqlType, SqlType.inet);
-    if (isInet) writer.write('host(');
-    if (qualifier == null || qualifier.isEmpty) {
-      writer.write(writer.quote(name));
-    } else {
-      writer.write('${writer.quote(qualifier)}.${writer.quote(name)}');
-    }
-    if (isInet) writer.write(')');
+    final sql = qualifier == null || qualifier.isEmpty
+        ? writer.quote(name)
+        : '${writer.quote(qualifier)}.${writer.quote(name)}';
+    writer.write(writer.dialect.projectColumn(sql, sqlType));
   }
 
   @override
@@ -54,7 +50,7 @@ final class ColumnRef<T> extends BaseExpr<T> {
       if (nullable) return null as T;
       throw FormatException('Column "$name" is NOT NULL but the row was null');
     }
-    if (value is T) return value as T;
+    if (sqlType.identityDecode && value is T) return value as T;
     return sqlType.decode(value) as T;
   }
 
@@ -229,24 +225,26 @@ final class _Fn extends BaseExpr<bool> {
 }
 
 extension ColumnPatterns<T> on ColumnRef<T> {
-  Expr<bool> like(String pattern) => _compare(
-    'LIKE',
-    ValueExpr<T>(
-      pattern as T,
-      encode: sqlType.encodeDynamic,
-      driverType: sqlType.driverType,
-      hidden: hidden,
-    ),
-  );
-  Expr<bool> ilike(String pattern) => _compare(
-    'ILIKE',
-    ValueExpr<T>(
-      pattern as T,
-      encode: sqlType.encodeDynamic,
-      driverType: sqlType.driverType,
-      hidden: hidden,
-    ),
-  );
+  Expr<bool> like(String pattern) => _pattern(pattern, caseInsensitive: false);
+
+  Expr<bool> ilike(String pattern) => _pattern(pattern, caseInsensitive: true);
+
+  Expr<bool> _pattern(String pattern, {required bool caseInsensitive}) =>
+      _Fn((w) {
+        final dialect = w.dialect;
+        final lower = caseInsensitive && dialect.lowerIlikeOperands;
+        final operator = caseInsensitive ? dialect.ilikeOperator : 'LIKE';
+        w.write('(');
+        if (lower) w.write('LOWER(');
+        writeSql(w);
+        if (lower) w.write(')');
+        w.write(' $operator ');
+        if (lower) w.write('LOWER(');
+        _value(pattern as T).writeSql(w);
+        if (lower) w.write(')');
+        w.write(dialect.likeEscapeClause);
+        w.write(')');
+      });
 }
 
 String _escapeLike(String value) =>
