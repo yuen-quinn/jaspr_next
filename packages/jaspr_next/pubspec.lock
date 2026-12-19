@@ -199,14 +199,14 @@ packages:
       path: "../jaspr_next_env"
       relative: true
     source: path
-    version: "0.1.0"
+    version: "0.1.0-dev.2"
   jaspr_next_middleware:
     dependency: "direct main"
     description:
       path: "../jaspr_next_middleware"
       relative: true
     source: path
-    version: "0.1.0"
+    version: "0.1.0-dev.2"
   jaspr_riverpod:
     dependency: "direct main"
     description:

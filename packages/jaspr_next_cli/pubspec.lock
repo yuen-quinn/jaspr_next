@@ -151,7 +151,7 @@ packages:
       path: "../jaspr_next_env"
       relative: true
     source: path
-    version: "0.1.0"
+    version: "0.1.0-dev.2"
   lints:
     dependency: "direct dev"
     description:

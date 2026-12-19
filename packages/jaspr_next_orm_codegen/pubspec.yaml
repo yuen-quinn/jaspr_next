@@ -1,6 +1,6 @@
 name: jaspr_next_orm_codegen
 description: build_runner generator for jaspr_next_orm entities.
-version: 0.1.0-dev.1
+version: 0.1.0-dev.2
 publish_to: none
 
 environment:
@@ -16,6 +16,7 @@ dependencies:
 
   jaspr_next_orm:
     path: ../jaspr_next_orm
+    version: ^0.1.0-dev.2
 
 dev_dependencies:
   build_test: ^3.5.0

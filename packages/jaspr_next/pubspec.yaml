@@ -1,6 +1,6 @@
 name: jaspr_next
 description: A Next.js-style file-system backend framework for Jaspr (Dart).
-version: 0.1.0
+version: 0.1.0-dev.2
 publish_to: none
 environment:
   sdk: ^3.13.0
@@ -12,8 +12,10 @@ dependencies:
   universal_web: ^1.1.1
   jaspr_next_env:
     path: ../jaspr_next_env
+    version: ^0.1.0-dev.2
   jaspr_next_middleware:
     path: ../jaspr_next_middleware
+    version: ^0.1.0-dev.2
   path: ^1.9.0
   shelf: ^1.4.0
   shelf_static: ^1.1.0

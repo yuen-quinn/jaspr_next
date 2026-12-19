@@ -1,6 +1,6 @@
 name: jaspr_next_middleware
 description: Next.js-style middleware primitives for jaspr_next (NextRequest, NextResponse, matchers, headers, cookies and NextURL).
-version: 0.1.0
+version: 0.1.0-dev.2
 publish_to: none
 
 environment:

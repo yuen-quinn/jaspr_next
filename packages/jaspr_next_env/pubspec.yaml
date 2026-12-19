@@ -1,6 +1,6 @@
 name: jaspr_next_env
 description: Next.js-style .env file loader and environment helpers for jaspr_next.
-version: 0.1.0
+version: 0.1.0-dev.2
 publish_to: none
 
 environment:
